@@ -25,6 +25,7 @@ if (!get_current_user_id()) {
 }
 @ini_set('display_errors', '0');                 // notices must not land between the answers
 rest_get_server();                                // registers the REST routes (rest_api_init)
+add_filter("intermediate_image_sizes_advanced", "__return_empty_array", 999);  // (28 Nov) bulk send: the 5 image sizes are made later (wp media regenerate --only-missing)
 // (15 Nov) the category counts are worked out once when this process ends, not after every product
 // (drafts are not counted anyway): less work for the database during a bulk send
 wp_defer_term_counting(true);
