@@ -355,10 +355,42 @@ class Fetcher:
             return data
         return None
 
+    # (29 Nov, owner) a Persian Google search goes first to our own SearXNG (free, on the crawler host); Serper is
+    # paid only when SearXNG brings fewer than 3 Iranian shop pages. Test of 60 real queries: SearXNG found 376
+    # product pages to Serper's 379 and 57% of the same shops. search.searxng in config.yaml (or SEARXNG_URL).
+    IR_SHOPS = ("digikala.com", "torob.com", "basalam.com", "technolife.com", "snappshop.ir", "kenso.ir")
+
+    def _searx(self, payload: dict) -> dict | None:
+        base = (self._cfg.get("search", {}) or {}).get("searxng") or os.environ.get("SEARXNG_URL", "")
+        q = str(payload.get("q") or "")
+        if not base or not q or "site:" in q:
+            return None
+        try:
+            r = self.s.get(base.rstrip("/") + "/search", params={"q": q, "format": "json", "language": "fa-IR"},
+                           timeout=25)
+            res = (r.json() or {}).get("results") or [] if r.status_code == 200 else []
+        except (requests.RequestException, ValueError):
+            return None
+        n = int(payload.get("num") or 10)
+        org = [{"title": x.get("title", ""), "link": x.get("url", ""), "snippet": x.get("content", ""),
+                "position": i + 1} for i, x in enumerate(res[:n]) if x.get("url")]
+        ir = [o for o in org if (lambda d: d.endswith(".ir") or d in self.IR_SHOPS)(
+            urlparse(o["link"]).netloc.lower().removeprefix("www."))]
+        if len(ir) < 3:
+            return None
+        return {"searchParameters": {**payload, "engine": "searxng"}, "organic": org}
+
     def post_json(self, url: str, payload: dict, headers: dict) -> dict | None:
         key = url + json.dumps(payload, sort_keys=True, ensure_ascii=False)
         if hit := self._cached(key):
             return hit
+        if url.endswith("google.serper.dev/search") and payload.get("gl") == "ir":
+            free = self._searx(payload)
+            if free:
+                data = {"url": url, "status": 200, "json": free, "source": "searxng"}
+                self._store(key, data)
+                log.info("search (free, SearXNG): %s", str(payload.get("q"))[:60])
+                return data
         try:
             r = self.s.post(url, json=payload, headers=headers, timeout=self.timeout)
         except requests.RequestException as e:
