@@ -4,7 +4,8 @@ Runs on the crawler HOST from cron, next to ops_agent.py (it reuses its status t
 
     30 4 * * * /usr/bin/python3 /root/ops/daily_report.py >> /root/ops/daily_report.log 2>&1
 
-Set up once, by the owner (the token is never typed by anyone else):
+(29 Nov) First choice: the site's own Bale bot (WebiPeyk), to the one admin receiver named in /root/ops/bale.receiver.
+Otherwise a bot of its own, set up once by the owner (the token is never typed by anyone else):
   1. In Bale, open @botfather, make a bot, copy its token into /root/ops/bale.token (one line, chmod 600).
   2. Send /start to the new bot from the account that should get the reports.
   3. Run `python3 /root/ops/daily_report.py` once: it finds that chat (getUpdates) and keeps its id in
@@ -84,9 +85,32 @@ def report() -> str:
     return "\n".join(lines)
 
 
+def via_site(text: str) -> bool:
+    """(29 Nov, owner) Through the site's own Bale bot (WebiPeyk), to ONE of its admin receivers only:
+    the receiver named in /root/ops/bale.receiver (its name in the WebiPeyk receivers list). No token here."""
+    import base64
+    import subprocess
+    rf = HERE / "bale.receiver"
+    if not rf.exists():
+        return False
+    who = base64.b64encode(rf.read_text().strip().encode()).decode()
+    msg = base64.b64encode(text.encode()).decode()
+    php = ("$w=base64_decode('%s');$t=base64_decode('%s');$o=get_option('webipeyk_options',[]);$id='';"
+           "foreach((array)($o['receivers']??[]) as $r){if(($r['name']??'')===$w){$id=(string)($r['bale_id']??'');}}"
+           "if($id===''){echo 'NO_RECEIVER';return;}"
+           "$x=\\KarvanMarket\\Notify_Channels::send_bot('bale',$t,$id);echo !empty($x['ok'])?'SENT':'FAILED '.$x['message'];"
+           % (who, msg))
+    cmd = ["ssh", "-o", "BatchMode=yes", "shop",
+           "f=$(mktemp /tmp/crreport.XXXX.php) && cat > $f && chmod 644 $f && "
+           "cd /home/caravan/htdocs/caravansanat.com && sudo -u caravan wp eval-file $f; rm -f $f"]
+    out = subprocess.run(cmd, input="<?php " + php, capture_output=True, text=True, timeout=120).stdout.strip()
+    print("site bot:", out[-200:])
+    return out.endswith("SENT")
+
+
 def main() -> None:
     text = report()
-    sent = False
+    sent = via_site(text)
     for name, url in APIS.items():
         tf = HERE / f"{name}.token"
         if not tf.exists():
