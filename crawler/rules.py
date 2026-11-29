@@ -378,9 +378,46 @@ def check_added(breadcrumb: str, leaf: str, product: dict) -> dict | None:
     return None
 
 
+# (29 Nov) Latin letters written out in Persian ('اس ام دی' = SMD, 'پی وی سی' = PVC): 2-6 letter names in a row in a
+# product name also give the Latin code, so 'لامپ اس ام دی' is found for the category «لامپ SMD» and the reverse.
+# Only added to what is matched; nothing is taken away. 'ای' can be A or E: both are tried.
+_LETTERS = {"ای": ("a", "e"), "اِی": ("a",), "بی": ("b",), "سی": ("c",), "دی": ("d",), "اف": ("f",), "جی": ("g", "j"),
+            "اچ": ("h",), "آی": ("i",), "کی": ("k",), "ال": ("l",), "ام": ("m",), "ان": ("n",), "او": ("o",),
+            "پی": ("p",), "کیو": ("q",), "آر": ("r",), "اس": ("s",), "تی": ("t",), "یو": ("u",), "وی": ("v",),
+            "دبلیو": ("w",), "ایکس": ("x",), "وای": ("y",), "زد": ("z",)}
+_NL: dict = {}
+for _k, _v in _LETTERS.items():                 # 'آی' and 'ای' are one word once normalised: keep every letter
+    _NL[norm_text(_k)] = tuple(dict.fromkeys(_NL.get(norm_text(_k), ()) + _v))
+_LETTERS = _NL
+
+
+def spelled_latin(text: str) -> list[str]:
+    """Latin codes spelled out in Persian letters in `text` ('ال ای دی' -> ['lad', 'led'])."""
+    import itertools
+    words = norm_text(text).split()
+    out, run = [], []
+    for w in words + [""]:
+        if w in _LETTERS and len(run) < 6:
+            run.append(w)
+            continue
+        if len(run) >= 2:
+            for combo in itertools.islice(itertools.product(*(_LETTERS[x] for x in run)), 8):
+                out.append("".join(combo))
+        run = [w] if w in _LETTERS else []
+    return list(dict.fromkeys(out))
+
+
+def with_spelled(name: str) -> str:
+    """The name plus the Latin codes it spells out in Persian (for matching only)."""
+    extra = spelled_latin(name)
+    return f"{name} {' '.join(extra)}" if extra else name
+
+
 def judge(breadcrumb: str, leaf: str, product: dict, english: str = "", group_en: str = "") -> dict:
     import re
     from .routing import brand_in, foreign_brand_in, leaf_brand
+    if re.search(r"[\u0600-\u06FF]", product.get("name") or "") and spelled_latin(product.get("name") or ""):
+        product = {**product, "name": with_spelled(product.get("name") or "")}
     name = product.get("name") or ""
     need = model_tokens(breadcrumb, leaf)
     if need:
