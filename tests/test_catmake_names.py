@@ -7,6 +7,6 @@ def test_icon_font_char_removed():
     assert bad_name(" رک شبکه")            # refused at import; ensure_wp strips it
 
 
-def test_wholesale_prefix_not_a_category():
-    assert bad_name("عمده دوربین مداربسته")
-    assert bad_name("دوربین مداربسته") is None
+def test_wholesale_prefix_allowed():
+    # (1 Dec, owner) categories with the same products are intended; «عمده X» gets its own text angle
+    assert bad_name("عمده دوربین مداربسته") is None
