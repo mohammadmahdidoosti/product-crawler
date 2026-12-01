@@ -38,10 +38,12 @@ SHOP_NAMES = ("نید صنعت", "نیدصنعت", "بیشه کالا", "ایر�
 OUT_OF_SCOPE = ("playstation", "پلی استیشن", "آب مرکبات", "اب مرکبات", "هدست واقعیت", "متا کویست",
                 "اسپیکر بلوتوث", "دسته بازی", "گوشتکوب", "گوشت کوب", "زودپز", "سالاد ساز", "شیور صورت",
                 "ماساژور", "جاروبرقی سامسونگ", "فر کننده", "چراغ کمپی")
-NOT_A_NAME = ("تاریخ", "ارسال فوری", "بهترین دستگاه", "همه محصولات", "مشخصات فنی", "لیست", "نکات طلایی")
+NOT_A_NAME = ("عمده ", "تاریخ", "ارسال فوری", "بهترین دستگاه", "همه محصولات", "مشخصات فنی", "لیست", "نکات طلایی")
 GARDEN = "ابزار و ماشین‌آلات کشاورزی و باغبانی"
 _EMOJI = re.compile(r"[☀-➿\U0001F000-\U0001FAFF️]")
 _MARKS = re.compile(r"[‎‏‪-‮]")
+# (1 Dec) icon-font characters copied from a shop's HTML (U+E875 before «رک شبکه», category 49649)
+_PUA = re.compile(r"[\ue000-\uf8ff]")
 _GLUED = re.compile(r"(?<=[؀-ۿ])[A-Za-z]+|[A-Za-z]+(?=[؀-ۿ])")
 _DATE = re.compile(r"\d{4}[-/]\d{1,2}|\b1[34]\d\d\b")
 
@@ -50,6 +52,7 @@ def clean_name(name: str) -> str:
     """The shop's rules applied to one category name; '' when nothing is left."""
     s = _MARKS.sub("", str(name or ""))
     s = _EMOJI.sub("", s)
+    s = _PUA.sub("", s)
     s = _GLUED.sub("", s)
     for w in ("قیمت و خرید", "خرید و قیمت", "قیمت", "خرید") + SHOP_NAMES:
         # whole words only (14 Nov): 'سنگ قیمتی' (gemstone) is a product, not a price
@@ -345,7 +348,12 @@ def ensure_wp(cfg: dict, tax_ids, wc=None) -> dict:
                 if p and p not in tree.wp_of:
                     break                               # the parent could not be made: never at the top by mistake
                 parent_wp = int(tree.wp_of[p]) if p else 0
-                name = (name_of.get(c) or path_of.get(c, "").split(">")[-1]).strip()
+                name = _PUA.sub("", name_of.get(c) or path_of.get(c, "").split(">")[-1]).strip()
+                pname = _PUA.sub("", name_of.get(p) or path_of.get(p, "").split(">")[-1]).strip() if p else ""
+                if pname and name == pname:
+                    # (1 Dec) «دوربین مداربسته» under «دوربین مداربسته»: the same category twice, one product list
+                    log.warning("category %s %s not made on the site: same name as its parent", c, name)
+                    break
                 if bad_name(name):
                     log.warning("category %s %s not made on the site: %s", c, name, bad_name(name))
                     break
