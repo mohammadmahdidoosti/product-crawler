@@ -166,7 +166,7 @@ class SiteBrands:
         from .brands_fa import match_site
         if not self.available or br.get("status") != "ok":
             return None, False
-        t = match_site(self.terms, br.get("fa", ""), br.get("en", ""), br["display"])
+        t = match_site(self.terms, br.get("fa", ""), br.get("en", ""), br["display"], br.get("source", ""))
         if t:
             return t["id"], False
         if self.dry:

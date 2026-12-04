@@ -998,7 +998,7 @@ def _brand_terms(wc, items_df: pd.DataFrame, cfg: dict) -> dict[str, dict]:
     out = {}
     for b in sorted({str(x).strip() for x in items_df["brand"] if str(x).strip()}):
         br = _brand(cfg, b)
-        t = match_site(terms, br.get("fa", ""), br.get("en", ""), br.get("display", b))
+        t = match_site(terms, br.get("fa", ""), br.get("en", ""), br.get("display", b), br.get("source", b))
         out[b] = {"resolved": br, "term": t}
     return out
 

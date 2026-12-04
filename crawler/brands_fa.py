@@ -261,26 +261,48 @@ def site_brands(wc) -> list[dict] | None:
         return None
 
 
-_SITE_IDX: dict = {"sig": None, "idx": {}}
+_SITE_IDX: dict = {"sig": None, "en": {}, "fa": {}}
 
 
-def match_site(terms: list[dict], fa: str, en: str, disp: str) -> dict | None:
-    # (10 Nov) the index of the site's terms was built again for every brand (4,700 terms): once per list now
+def _not_a_brand_word(x: str) -> bool:
+    """(4 Dec, SEO review) 'IP-' / 'AP-' are model prefixes, not brands: a word ending in a dash never matches."""
+    return str(x or "").strip().endswith("-")
+
+
+def match_site(terms: list[dict], fa: str, en: str, disp: str, source: str = "") -> dict | None:
+    """The site's brand term for a brand, or None.
+    (4 Dec, SEO review: 'Die' became «دیه» and matched «دیه (DEYE)»; 'EMC' -> «ای ام سی» -> «ای‌ام‌سی (AMC)»;
+    'IP-' -> EP) A Latin brand is compared only with the Latin part of the site's names, a Persian brand only
+    with the Persian part; a Persian spelling of a Latin name (or the reverse) is never used to find a brand.
+    `source` is the brand as the page wrote it; it decides which script is the brand's own."""
     terms = terms or []
     sig = (id(terms), len(terms), terms[0].get("id") if terms else None, terms[-1].get("id") if terms else None)
     if _SITE_IDX["sig"] != sig:
-        idx: dict[str, dict] = {}
+        en_i: dict[str, dict] = {}; fa_i: dict[str, dict] = {}
         for t in terms:
             a, b = split_display(t.get("name", ""))
-            for k in (t.get("name", ""), a, b):
-                if key(k):
-                    idx.setdefault(key(k), t)
-        _SITE_IDX.update(sig=sig, idx=idx)
-    idx = _SITE_IDX["idx"]
-    for k in (en, disp, fa):
-        if key(k) and key(k) in idx:
-            return idx[key(k)]
-    return None
+            if key(a):
+                fa_i.setdefault(key(a), t)
+            if key(b):
+                en_i.setdefault(key(b), t)
+        _SITE_IDX.update(sig=sig, en=en_i, fa=fa_i)
+    en_i, fa_i = _SITE_IDX["en"], _SITE_IDX["fa"]
+    src = str(source or "").strip()
+    if any(_not_a_brand_word(x) for x in (src, en)):
+        return None
+    if not src:                                      # brand from a catalog / list, not a page: each name in its script
+        for k, idx in ((key(en), en_i), (key(fa), fa_i)):
+            if k and len(re.sub(r"[^a-z0-9\u0600-\u06FF]", "", k)) >= 2 and k in idx:
+                return idx[k]
+        return None
+    latin = not FA_CHARS.search(src) and bool(LAT_CHARS.search(src))
+    if latin:                                        # 2 letters only when exactly a site brand's Latin name (LG)
+        for k in dict.fromkeys(x for x in (key(src) if LAT_CHARS.search(src) else "", key(en)) if x):
+            if len(re.sub(r"[^a-z0-9]", "", k)) >= 2 and k in en_i:
+                return en_i[k]
+        return None
+    k = key(fa or (src if FA_CHARS.search(src) else ""))
+    return fa_i.get(k) if k else None
 
 
 # ---------------------------------------------------------------- one name per brand
@@ -470,8 +492,8 @@ def build(cfg: dict, recs: list[dict], redo: bool = False, wc=None, progress=Non
     df = pd.DataFrame(out.values()).reindex(columns=COLS).fillna("")
     terms = site_brands(wc) if wc is not None and wc.ok() else None
     if terms is not None:
-        df["site"] = [((match_site(terms, f, e, d) or {}).get("name", "") if (d or f or e) else "")
-                      for f, e, d in zip(df["fa"], df["en"], df["display"])]
+        df["site"] = [((match_site(terms, f, e, d, so) or {}).get("name", "") if (d or f or e) else "")
+                      for f, e, d, so in zip(df["fa"], df["en"], df["display"], df["source"])]
     df = normalize(df)
     save(cfg, df, normalized=True)
     missing = [t["source"] for t in todo if key(t["source"]) not in named]
@@ -547,20 +569,41 @@ def _word_re(w: str) -> re.Pattern:
     return re.compile(rf"(?<![\u0600-\u06FF]){re.escape(w)}(?![\u0600-\u06FF])")
 
 
+_MODEL_WORDS = {"مدل", "طرح", "سری", "کد", "رنگ"}
+
+
+def _found_as_brand(n: str, w: str) -> bool:
+    """(4 Dec, SEO review) w is in the name as a brand: a Latin name anywhere but right after «مدل»، «طرح»،
+    «سری»، «کد»، «رنگ»; a Persian name only right after «برند» / «مارک» («کتاب کار ریاضی کاوش» is not KAVOSH,
+    «چشمی ایلین مدل دیانا» is not دیانا)."""
+    w = key(w)
+    if len(re.sub(r"[\s\u200c]", "", w)) < 3 or w not in n:
+        return False
+    latin = bool(LAT_CHARS.search(w)) and not FA_CHARS.search(w)
+    for m in _word_re(w).finditer(n):
+        before = n[:m.start()].split()
+        prev = before[-1] if before else ""
+        if latin and prev not in _MODEL_WORDS:
+            return True
+        if not latin and prev in ("برند", "مارک"):
+            return True
+    return False
+
+
 def from_name(name: str, t: dict[str, dict]) -> dict | None:
     """A product with no brand whose name says it: 'موتور گیربکس abb' -> the table's ABB row.
-    The longest Persian or Latin name of a table brand found as a whole word wins."""
+    The longest name of a table brand found as a brand (_found_as_brand) wins."""
     n = key(re.sub(r"[\-_]+", " ", str(name or "")))
     n = re.sub(r"(?<=[^\d\s.])(?=\d)|(?<=\d)(?=[^\d\s.,/])", " ", n)      # 'ماتودرایو13' -> 'ماتودرایو 13'
     best, size = None, 0
     for x in t.values():
         if not x.get("display") or x.get("kind") == "shop":
             continue
-        for w in {x.get("fa", ""), x.get("en", ""), x.get("display", "")}:
+        for w in {x.get("fa", ""), x.get("en", "")}:     # (4 Dec) not the 'fa (en)' display: one script at a time
             if not w:
                 continue
             for v in {w, w.replace(" ", ""), w.replace(" ", "\u200c")}:      # 'ماتو درایو' also as 'ماتودرایو'
-                if _contains(n, v) and len(w) > size:
+                if len(w) > size and _found_as_brand(n, v):
                     best, size = x, len(w)
     if best is not None:
         return {"status": "ok", "display": best["display"], "fa": best.get("fa", ""), "en": best.get("en", ""),
@@ -568,6 +611,8 @@ def from_name(name: str, t: dict[str, dict]) -> dict | None:
     k = known(name)                                   # a brand the project's brands.csv knows (میلواکی …)
     if k:
         fa, en, origin = k
+        if not ((en and _found_as_brand(n, en)) or (fa and _found_as_brand(n, fa))):
+            return None
         disp = fa if origin == "iranian" else display(fa, en)
         return {"status": "ok", "display": disp, "fa": fa, "en": en if origin != "iranian" else "",
                 "source": fa, "from_name": True}

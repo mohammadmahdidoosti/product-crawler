@@ -241,7 +241,7 @@ class Batch1Fixes(unittest.TestCase):
 
 
 class BrandAndPrice(unittest.TestCase):
-    def test_brand_never_empty(self):
+    def test_brand_empty_rather_than_a_shop(self):
         from crawler.brandfix import fill_brands
         df = pd.DataFrame([
             {"name": "اکچویتور برقی کیستون", "brand": "ایتالیا", "source_type": "iran", "seller_name": "پیکاتک"},
@@ -250,8 +250,9 @@ class BrandAndPrice(unittest.TestCase):
              "source_type": "foreign", "seller_name": "Wenzhou Forever Classic Technology Co., Ltd."},
         ])
         out = fill_brands(df)
-        self.assertEqual(list(out["brand"]), ["پیکاتک", "GINICE", "Wenzhou Forever Classic"])
-        self.assertEqual(list(out["brand_source"]), ["supplier", "name", "supplier"])
+        # (4 Dec, SEO review) an Iranian shop's name and a Latin word that is no site brand are not brands
+        self.assertEqual(list(out["brand"]), ["", "", "Wenzhou Forever Classic"])
+        self.assertEqual(list(out["brand_source"]), ["", "", "supplier"])
 
     def test_estimate_chain(self):
         from crawler.pricing import estimate
