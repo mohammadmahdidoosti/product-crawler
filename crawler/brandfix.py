@@ -86,6 +86,26 @@ def latin_brand_in(name: str, known: list | None) -> str:
     return ""
 
 
+def approved_fa() -> list[str]:
+    """(4 Dec, owner) Persian brand names approved to count without «برند»/«مارک» (brands_fa_approved.txt)."""
+    from .routing import ROOT
+    p = ROOT / "brands_fa_approved.txt"
+    if not p.exists():
+        return []
+    ws = {norm_text(l).casefold() for l in p.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")}
+    return sorted(ws, key=len, reverse=True)
+
+
+def approved_brand_in(name: str) -> str:
+    """An approved Persian brand as whole words in the name, not right after «مدل»، «طرح» ... ('دریل بوش مدل X')."""
+    n = norm_text(name or "").casefold()
+    for w in approved_fa():
+        for m in re.finditer(rf"(?<![\u0600-\u06FF\u200c]){re.escape(w)}(?![\u0600-\u06FF\u200c])", n):
+            if not _after_model_word(n, m.start()):
+                return w
+    return ""
+
+
 def persian_brand_in(name: str, known: list | None) -> str:
     """The Persian word(s) right after «برند» / «مارک»: a site brand when one starts there, else the next word."""
     m = re.search(r"(?:^|\s)(?:برند|مارک)\s+([\u0600-\u06FF\u200c]+(?:\s+[\u0600-\u06FF\u200c]+){0,2})", norm_text(name or ""))
@@ -101,7 +121,7 @@ def persian_brand_in(name: str, known: list | None) -> str:
 
 def brand_from_name(name: str, known: list | None = None) -> str:
     """No brand on the page: a site brand's Latin name in the name, or what follows «برند» / «مارک»."""
-    return latin_brand_in(name, known) or persian_brand_in(name, known)
+    return latin_brand_in(name, known) or persian_brand_in(name, known) or approved_brand_in(name)
 
 
 def same_brand(a: str, b: str) -> bool:

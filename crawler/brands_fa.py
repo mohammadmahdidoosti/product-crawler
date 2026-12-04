@@ -572,6 +572,13 @@ def _word_re(w: str) -> re.Pattern:
 _MODEL_WORDS = {"مدل", "طرح", "سری", "کد", "رنگ"}
 
 
+@lru_cache(maxsize=1)
+def _approved() -> frozenset:
+    """(4 Dec, owner) approved Persian brand names (brands_fa_approved.txt): count anywhere as whole words."""
+    from .brandfix import approved_fa
+    return frozenset(key(w) for w in approved_fa())
+
+
 def _found_as_brand(n: str, w: str) -> bool:
     """(4 Dec, SEO review) w is in the name as a brand: a Latin name anywhere but right after «مدل»، «طرح»،
     «سری»، «کد»، «رنگ»; a Persian name only right after «برند» / «مارک» («کتاب کار ریاضی کاوش» is not KAVOSH,
@@ -585,7 +592,7 @@ def _found_as_brand(n: str, w: str) -> bool:
         prev = before[-1] if before else ""
         if latin and prev not in _MODEL_WORDS:
             return True
-        if not latin and prev in ("برند", "مارک"):
+        if not latin and (prev in ("برند", "مارک") or (w in _approved() and prev not in _MODEL_WORDS)):
             return True
     return False
 

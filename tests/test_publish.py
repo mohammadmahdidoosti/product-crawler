@@ -575,7 +575,8 @@ class Names(unittest.TestCase):
         self.assertIsNone(BF.from_name("موتور گیربکس مدل abb", t))
         self.assertIsNone(BF.from_name("موتور گیربکس cabbage", t))         # whole words only
         self.assertEqual(BF.from_name("اره برقی مارک بوش مدل X", t)["display"], "بوش (Bosch)")   # brands.csv
-        self.assertIsNone(BF.from_name("اره برقی بوش مدل X", t))
+        self.assertEqual(BF.from_name("اره برقی بوش مدل X", t)["display"], "بوش (Bosch)")   # approved (4 Dec)
+        self.assertIsNone(BF.from_name("اره برقی مدل بوش", t))
         n = "موتور آسانسور برند ماتودرایو16 نفره"
         self.assertEqual(BF.name_with_brand(n, BF.from_name(n, t)), n)        # not 'برند ماتو درایو' again
         br = {"status": "ok", "fa": "ماتو درایو", "en": "Mato Drive", "display": "ماتو درایو (Mato Drive)", "source": "x"}
