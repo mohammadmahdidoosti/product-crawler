@@ -15,6 +15,7 @@ brand_source records which one was used (internal).
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 import pandas as pd
 
@@ -40,7 +41,42 @@ CO_SUFFIX = re.compile(r"[\s,.]*(co\.?,?\s*ltd\.?|company limited|co\.?|ltd\.?|l
                        r"group|industrial|industry|technology|trading|manufacturing|import\s*&\s*export)[\s,.]*$", re.I)
 
 
+@lru_cache(maxsize=1)
+def banned() -> frozenset:
+    """(4 Dec, SEO specialist) brands_banned.txt: names that are never a brand, whole or as their Persian or
+    Latin part ('Power', 'پاور (Power)', 'Taiwan', 'SN', ...)."""
+    from .routing import ROOT
+    p = ROOT / "brands_banned.txt"
+    out = set()
+    if p.exists():
+        for l in p.read_text(encoding="utf-8").splitlines():
+            if not l.strip() or l.startswith("#"):
+                continue
+            out.add(_bkey(l))
+            m = re.match(r"^(.*?)\s*\((.*)\)\s*$", l.strip())
+            if m:
+                out.update(x for x in (_bkey(m.group(1)), _bkey(m.group(2))) if x)
+    return frozenset(out - {""})
+
+
+def _bkey(x: str) -> str:
+    return re.sub(r"[\s\u200c\-_.]+", "", norm_text(str(x or "")).casefold())
+
+
+def is_banned(brand: str) -> bool:
+    b = str(brand or "").strip()
+    if not b:
+        return False
+    ks = {_bkey(b)}
+    m = re.match(r"^(.*?)\s*\((.*)\)\s*$", b)
+    if m:
+        ks |= {_bkey(m.group(1)), _bkey(m.group(2))}
+    return bool(ks & banned())
+
+
 def clean_brand(brand: str, name: str = "") -> str:
+    if is_banned(brand):                                # (4 Dec, SEO specialist) never a brand
+        return ""
     if str(brand or "").strip().endswith("-"):         # (4 Dec) 'IP-', 'AP-': a model prefix, not a brand
         return ""
     b = re.sub(r"\s+", " ", str(brand or "")).strip(" |،,-")
@@ -174,6 +210,8 @@ def fill_brands(df: pd.DataFrame, known: list | None = None) -> pd.DataFrame:
             b = company_short(seller)
             src = "supplier" if b else ""
         # (4 Dec, SEO review) an Iranian shop's name or the site's domain is not the product's brand: left empty
+        if is_banned(b):
+            b, src = "", ""
         brands.append(b)
         how.append(src)
     df["brand"], df["brand_source"] = brands, how

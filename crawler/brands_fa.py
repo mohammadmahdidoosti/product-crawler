@@ -549,7 +549,8 @@ def resolve(rec: dict, t: dict[str, dict]) -> dict:
     x = t.get(key(b))
     if not x:
         return {"status": "missing", "display": "", "fa": "", "en": "", "original": original, "source": b}
-    if not x.get("display"):
+    from .brandfix import is_banned
+    if not x.get("display") or is_banned(x["display"]) or is_banned(b):   # (4 Dec, SEO specialist) never a brand
         return {"status": "none", "display": "", "fa": "", "en": "", "original": original, "source": b}
     return {"status": "ok", "display": x["display"], "fa": x.get("fa", ""), "en": x.get("en", ""),
             "original": original, "source": b}
