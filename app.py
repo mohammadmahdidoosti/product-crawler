@@ -10,6 +10,7 @@ Environment variables:
   WC_URL, WC_KEY, WC_SECRET, WP_USER, WP_APP_PASSWORD
                      direct publishing to the WooCommerce site (crawler/publish.py)
   FX_API_KEY         used inside the dollar-API URL as {FX_API_KEY} (optional)
+  WM_TOKEN           key of POST /api/watermark/clean (header X-WM-Token); empty = that API is off
 
 On Render's free plan the disk is wiped on every restart or deploy: download
 the run files (and a backup of settings) after each run.
@@ -1005,6 +1006,9 @@ class Handler(BaseHTTPRequestHandler):
             return export_ok(parse_qs(urlparse(self.path).query).get("token", [""])[0])
         if self.path == "/torob-checker.user.js":
             return True                              # the userscript itself holds no secret
+        if self.path == "/api/watermark/clean":      # (5 Dec) the site's photo cleaner: its own key (WM_TOKEN)
+            from crawler.wmapi import token_ok as wm_ok
+            return wm_ok(self.headers.get("X-WM-Token", ""))
         if self.path.startswith(("/api/torob/next", "/api/torob/result")):
             from crawler.torobcheck import token_ok   # the Torob userscript: its own key, not the password
             return token_ok(self.headers.get("X-Torob-Token", ""))
@@ -1398,6 +1402,10 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         parts = [unquote(p) for p in u.path.strip("/").split("/") if p]
         try:
+            if parts == ["api", "watermark", "clean"]:
+                from crawler import wmapi
+                code, ans = wmapi.handle(build_cfg(), self._jbody())
+                return self._json(ans, code)
             if parts == ["api", "torob", "result"]:
                 from crawler import torobcheck as TC
                 return self._json(TC.result(build_cfg(), self._jbody()))
