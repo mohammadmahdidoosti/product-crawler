@@ -365,15 +365,22 @@ class SiteIndex:
         return i, s, "name"
 
 
+def _numbers(name) -> set:
+    return set(re.findall(r"\d+(?:[./]\d+)?", str(name or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))))
+
+
 def split_against_site(merged: pd.DataFrame, site: pd.DataFrame | None,
-                       same: float = 0.92, maybe: float = 0.8):
-    """Return (new, updates, review) DataFrames."""
+                       same: float = 0.92, maybe: float = 0.8, same_numbers: bool = False):
+    """Return (new, updates, review) DataFrames. same_numbers (8 Dec, size lists): a match by name only
+    counts when both names carry the same numbers ('... 32' is not '... 40')."""
     if site is None or site.empty:
         return merged, merged.iloc[0:0], merged.iloc[0:0]
     idx = SiteIndex(site)
     new, upd, rev = [], [], []
     for r in merged.to_dict("records"):
         i, score, how = idx.match(r)
+        if i is not None and same_numbers and how == "name" and _numbers(r.get("name")) != _numbers(idx.site.iloc[i]["name"]):
+            i, score, how = None, 0.0, ""
         if i is not None:
             s = idx.site.iloc[i]
             r = {**r, "site_product_id": s["id"], "site_name": s["name"], "site_price": s["price"],

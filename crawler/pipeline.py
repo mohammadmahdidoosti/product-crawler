@@ -652,7 +652,12 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
         df = df.copy()
         df["relevance_confidence"] = [2.0 if (u, t) in placed else 1.0 for u, t in zip(df["url"], df["taxonomy_id"])]
     df = one_category_per_product(df)
-    merged = merge_crawl(df, float(dd.get("crawl_name_threshold", 0.9)), trusted=cfg.get("trusted_price_shops") or [])
+    if run_opts(d).get("keep_rows"):
+        # (8 Dec) a size list: every listed row is its own product ('زانو ... 32' and '... 40' are not one)
+        from .dedupe import _aggregate
+        merged = pd.DataFrame([_aggregate([r]) for r in df.to_dict("records")])
+    else:
+        merged = merge_crawl(df, float(dd.get("crawl_name_threshold", 0.9)), trusted=cfg.get("trusted_price_shops") or [])
     merged = drop_price_outliers(merged, float(cfg.get("price", {}).get("outlier_factor", 6)))
     same = models_on_site_from_other_runs(cfg, run)
     if same and len(merged):                            # the same model, from another shop, already on the site
@@ -710,7 +715,8 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
     else:
         log.warning("no site export given: every product counts as new (use --site-export)")
     new, upd, rev = split_against_site(merged, site, float(dd.get("same_threshold", 0.92)),
-                                       float(dd.get("review_threshold", 0.8)))
+                                       float(dd.get("review_threshold", 0.8)),
+                                       same_numbers=bool(run_opts(d).get("keep_rows")))
     from .brandfix import fill_brands
     try:                                                   # our site's brands, for a page whose brand field is another's
         from .pricelist import _known_brands
