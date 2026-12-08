@@ -47,7 +47,8 @@ LABEL = re.compile(r"^(نام\s*شرکت|نام|شرکت|مدیر\s*عامل|ت�
                    r"آدرس\s*پستی|آدرس|وب\s*سایت|سایت|موبایل|همراه|کد\s*پستی)\s*[:：]\s*", re.I)
 CHANNEL_APPS = {"t.me": "تلگرام", "eitaa.com": "ایتا", "ble.ir": "بله", "rubika.ir": "روبیکا"}
 SOURCE_FA = {"google": "گوگل", "maps": "نقشه گوگل", "assoc": "انجمن", "telegram": "تلگرام", "eitaa": "ایتا",
-             "bale": "بله", "rubika": "روبیکا", "iranfair": "نمایشگاه بین‌المللی", "import": "از مرورگر"}
+             "bale": "بله", "rubika": "روبیکا", "iranfair": "نمایشگاه بین‌المللی", "import": "از مرورگر",
+             "pool": "کراول خودمان", "dirs": "فهرست مشاغل"}
 
 
 def out_path(cfg: dict, kw: str) -> Path:
@@ -204,7 +205,7 @@ def google(cfg: dict, f, kw: str) -> dict:
                 if OFFTOPIC.search(t):
                     continue
                 rows.append(row(p.get("title", ""), "maps", kind=kind_of(t, p.get("website", "")),
-                                phones=_phones(p.get("phoneNumber", "")), site=_host(p.get("website", "")),
+                                phones=loose_phones(p.get("phoneNumber", "")), site=_host(p.get("website", "")),
                                 city=p.get("address", ""), evidence=p.get("category", ""), url=p.get("website", ""),
                                 score=2 if p.get("phoneNumber") else 0))
             continue
@@ -402,6 +403,132 @@ def imports_of(cfg: dict, kw: str) -> list[dict]:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
 
 
+# ---------------------------------------------------------------- 5. (8 Dec) Google Maps by market area
+# Where a trade's wholesale shops sit in Tehran (the owner's bazaars); edit in config.yaml -> supply.areas.
+TRADE_AREAS = {
+    r"ابزار|دریل|فرز|آچار|پیچ\s*گوشتی|اره|سنباده|جوش|کمپرسور|یراق": ["حسن آباد", "خیابان سپه", "امین السلطان"],
+    r"برق|کابل|سیم|کلید|پریز|لامپ|چراغ|روشنایی|فیوز|کنتاکتور|تابلو": ["لاله زار", "امین حضور"],
+    r"آهن|ورق|پروفیل|میلگرد|تیرآهن|نبشی|ناودانی|لوله\s*مانیسمان": ["بازار آهن شادآباد"],
+    r"لوله|اتصالات|شیر|پمپ|تاسیسات": ["خیابان مولوی", "شوش"],
+    r"بلبرینگ|تسمه|زنجیر|گیربکس|الکتروموتور|قطعات\s*صنعتی": ["خیابان ری", "امین السلطان"],
+}
+
+
+def areas_for(cfg: dict, kw: str) -> list[str]:
+    conf = (cfg.get("supply") or {}).get("areas") or {}
+    table = {**TRADE_AREAS, **conf}
+    out = [a for pat, al in table.items() if re.search(pat, kw) for a in al]
+    return list(dict.fromkeys(out))[:4]
+
+
+def _place_row(p: dict, why: str) -> dict | None:
+    t = f"{p.get('title', '')} {p.get('category', '')}"
+    if OFFTOPIC.search(t):
+        return None
+    # Maps writes Tehran lines with spaces ("021 5555 1234"), which the strict reader misses
+    return row(p.get("title", ""), "maps", kind=kind_of(t, p.get("website", "")), phones=loose_phones(p.get("phoneNumber", "")),
+               site=_host(p.get("website", "")), city=p.get("address", "") or why, evidence=p.get("category", ""),
+               url=p.get("website", "") or (f"https://maps.google.com/?cid={p['cid']}" if p.get("cid") else ""),
+               score=2 if p.get("phoneNumber") else 0)
+
+
+def maps(cfg: dict, f, kw: str) -> dict:
+    """The product in each market area of its trade, then wholesale words; Maps gives 10 a search."""
+    qs = [f"{kw} {a} تهران" for a in areas_for(cfg, kw)] + [f"عمده فروشی {kw} تهران", f"پخش {kw} تهران",
+                                                           f"فروشگاه {kw} تهران"]
+    rows, n = [], 0
+    for q in qs[:7]:
+        j = _serper(f, "places", q)
+        n += 1
+        for p in j.get("places") or []:
+            r_ = _place_row(p, q)
+            if r_:
+                rows.append(r_)
+    return {"rows": rows, "searches": n, "areas": areas_for(cfg, kw)}
+
+
+# ---------------------------------------------------------------- 6. (8 Dec) our own crawl: shops that sell it
+def pool(cfg: dict, f, kw: str) -> dict:
+    """Shops in our crawl pool whose product names hold the keyword: how many such items, their seller line and
+    phones, how cheap they are. No search; the pool is read a piece at a time (several hundred MB)."""
+    from .io import iter_csv
+    from .pool import _lock, pool_path
+    p = pool_path(cfg)
+    if not p.exists():
+        return {"rows": [], "searches": 0}
+    words = [w for w in kw_words(kw) if w not in GENERIC] or [main_word(kw)]
+    agg: dict[str, dict] = {}
+    with _lock(cfg, shared=True):
+        for part in iter_csv(p, ["name", "source_domain", "source_type", "seller_name", "seller_phones", "price_toman", "url"]):
+            nm = part["name"].map(norm_text)
+            hit = part[nm.map(lambda s: all(w in s for w in words)) & (part["source_type"] != "foreign")]
+            for r in hit.to_dict("records"):
+                d = r["source_domain"]
+                if not d or any(x in d for x in SKIP_HOSTS):
+                    continue
+                a = agg.setdefault(d, {"items": 0, "names": {}, "phones": {}, "prices": [], "url": r["url"]})
+                a["items"] += 1
+                if r["seller_name"]:
+                    a["names"][r["seller_name"]] = a["names"].get(r["seller_name"], 0) + 1
+                for ph in _phones(str(r["seller_phones"]).replace(" | ", " ")):
+                    a["phones"][ph] = a["phones"].get(ph, 0) + 1
+                try:
+                    a["prices"].append(float(r["price_toman"]))
+                except (TypeError, ValueError):
+                    pass
+    allp = sorted(x for a in agg.values() for x in a["prices"])
+    med = allp[len(allp) // 2] if allp else 0
+    rows = []
+    for d, a in sorted(agg.items(), key=lambda kv: -kv[1]["items"])[:25]:
+        name = max(a["names"], key=a["names"].get) if a["names"] else d
+        mine = sorted(a["prices"])
+        rel = round(mine[len(mine) // 2] / med, 2) if mine and med else None
+        phones = sorted(a["phones"], key=lambda x: -a["phones"][x])[:3]
+        rows.append(row(name, "pool", kind=kind_of(name, d), phones=phones, site=d,
+                        evidence=f"{a['items']} کالای «{kw}» در کراول ما" + (f" · قیمت {rel}× میانه" if rel else ""),
+                        url=f"https://{d}", score=min(a["items"], 20) // 2 + (3 if rel and rel < 0.95 else 0)))
+    return {"rows": rows, "searches": 0}
+
+
+# ---------------------------------------------------------------- 7. (8 Dec) business directories
+DIRECTORIES = ["iran-tejarat.com", "behtarino.com", "listeh.com"]
+
+
+def directories(cfg: dict, f, kw: str) -> dict:
+    """Google's pages of business directories for the product (site: search), read with the contact-block reader;
+    a listing without a phone in its page (behtarino) gets its phone from Maps by name (a few at most)."""
+    hosts = (cfg.get("supply") or {}).get("directories") or DIRECTORIES
+    rows, n, read, need_phone = [], 0, 0, []
+    for h in hosts:
+        j = _serper(f, "search", f"site:{h} {kw}")
+        n += 1
+        for o in (j.get("organic") or [])[:3]:
+            url, title = o.get("link", ""), o.get("title", "")
+            if not mentions(f"{title} {o.get('snippet', '')}", kw) or read >= 8:
+                continue
+            page = (f.get(url) or {}).get("text") or ""
+            read += 1
+            blocks = contact_blocks(page)
+            for b in blocks:
+                if not mentions(b["text"], kw) and not mentions(title, kw):
+                    continue
+                rows.append(row(b["name"] or title, "dirs", kind=kind_of(b["text"], ""), phones=b["phones"],
+                                emails=b["emails"], site=(b["sites"] or [""])[0], evidence=f"{h}: {b['text'][:140]}",
+                                url=url, score=2))
+            if not blocks:                                  # names only (behtarino lists): ld+json or titles
+                for nm in re.findall(r'"@type":\s*"(?:LocalBusiness|Store|Organization)"[^{}]*?"name":\s*"([^"]{3,80})"', page)[:10]:
+                    need_phone.append((nm, url, h))
+    for nm, url, h in need_phone[:5]:                        # Maps by the shop's name -> its phone
+        j = _serper(f, "places", f"{nm} تهران")
+        n += 1
+        for p in (j.get("places") or [])[:1]:
+            if norm_text(nm)[:12] in norm_text(p.get("title", "")) or norm_text(p.get("title", ""))[:12] in norm_text(nm):
+                r_ = _place_row(p, h)
+                if r_:
+                    rows.append({**r_, "source": "dirs", "evidence": f"{h} → نقشه: {p.get('category', '')}", "url": url})
+    return {"rows": rows, "searches": n}
+
+
 # ---------------------------------------------------------------- merge
 RANK = {"official": 5, "wholesale": 4, "price_list": 3, "channel": 3, "shop": 1}
 
@@ -447,7 +574,8 @@ def merge(rows: list[dict], notes: dict | None = None) -> list[dict]:
     return sorted(groups, key=lambda g: -g["total"])
 
 
-SOURCES = {"google": google, "assoc": associations, "channels": channels}
+SOURCES = {"google": google, "maps": maps, "pool": pool, "dirs": directories, "assoc": associations,
+           "channels": channels}
 
 
 def find(cfg: dict, kw: str, which: list[str] | None = None) -> dict:

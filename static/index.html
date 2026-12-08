@@ -526,14 +526,18 @@ td select,td input{padding:3px 6px;font-size:12.5px}
   <section class="page" id="page-sellers">
     <div class="card" style="margin-bottom:14px">
       <h3 style="margin:0 0 4px">تأمین‌کننده‌ی این کالا</h3>
-      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا را بدهید (مثلاً: بذر هویج، کودپاش، دستگاه جوش). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس جمع می‌شوند: گوگل و نقشه، انجمن‌ها و اعضایشان، کانال‌های تلگرام/ایتا/بله/روبیکا. نمایشگاه بین‌المللی و جستجوی سراسری بله و ایتا را با دکمه‌ی «جمع‌کن» از مرورگر خودتان اضافه کنید. هر کالا حدود ۱۵ جستجو (کمتر از ۲ سنت).</p>
+      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا را بدهید (مثلاً: بذر هویج، کودپاش، دستگاه جوش). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس جمع می‌شوند: گوگل و نقشه، نقشه‌ی بازارهای همان صنف در تهران (حسن‌آباد، لاله‌زار، شادآباد…)، فروشگاه‌هایی که در کراول خودمان این کالا را دارند، فهرست‌های مشاغل (ایران تجارت، بهترینو، لیسته)، انجمن‌ها و اعضایشان، کانال‌های تلگرام/ایتا/بله/روبیکا. نمایشگاه بین‌المللی و جستجوی سراسری بله و ایتا را با دکمه‌ی «جمع‌کن» از مرورگر خودتان اضافه کنید. هر کالا حدود ۲۵ جستجو (حدود ۳ سنت).</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <input id="ssKw" placeholder="اسم کالا" style="flex:0 0 220px">
         <label><input type="checkbox" class="ssSrc" value="google" checked> گوگل و نقشه</label>
+        <label><input type="checkbox" class="ssSrc" value="maps" checked> نقشه‌ی بازارها</label>
+        <label><input type="checkbox" class="ssSrc" value="pool" checked> کراول خودمان</label>
+        <label><input type="checkbox" class="ssSrc" value="dirs" checked> فهرست مشاغل</label>
         <label><input type="checkbox" class="ssSrc" value="assoc" checked> انجمن‌ها</label>
         <label><input type="checkbox" class="ssSrc" value="channels" checked> کانال‌ها</label>
         <button class="btn" id="ssGo">پیدا کن</button>
         <button class="btn ghost" id="ssOld">نتیجه‌ی قبلی</button>
+        <button class="btn ghost" id="ssCsv">فایل تماس (CSV)</button>
       </div>
       <div id="ssMsg" style="margin-top:6px;font-size:13px"></div>
       <div id="ssTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
@@ -1356,8 +1360,8 @@ $('#spGo').onclick = ()=>supFind(false);
 ['spBrand','spCtx','spAka'].forEach(id=>$('#'+id).addEventListener('keydown', e=>{ if(e.key==='Enter') supFind(false); }));
 
 // ---------------- suppliers of a product (crawler/supply_sources.py)
-const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر'};
-const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
+const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر', pool:'کراول خودمان', dirs:'فهرست مشاغل'};
+const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', maps:'نقشه‌ی بازارها', pool:'کراول خودمان', dirs:'فهرست مشاغل', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
 let SS_LAST = null, SS_TAB = 'merged';
 function ssRows(){
   if(!SS_LAST || SS_LAST.none) return [];
@@ -1399,6 +1403,15 @@ async function ssNote(i, v){
 }
 $('#ssGo').onclick = ()=>ssFind(false);
 $('#ssOld').onclick = ()=>ssFind(true);
+$('#ssCsv').onclick = ()=>{                       // (8 Dec) the merged list as a calling sheet
+  if(!SS_LAST || !(SS_LAST.merged||[]).length){ toast('اول جستجو کنید', true); return; }
+  const q = v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const head = ['امتیاز','نام','نوع','تلفن‌ها','سایت','کانال','آدرس/محله','منبع‌ها','شاهد','نتیجه‌ی تماس'];
+  const lines = [head.map(q).join(',')].concat(SS_LAST.merged.map(x=>[x.total, x.name, SP_KIND[x.kind]||x.kind, (x.phones||[]).join(' | '),
+    x.site, x.channel, x.city, (x.sources||[x.source]).map(s=>SS_SRC[s]||s).join('، '), x.evidence, SP_V[x.verdict]||''].map(q).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')], {type:'text/csv'}));
+  a.download = `suppliers_${SS_LAST.kw}.csv`; a.click();
+};
 $('#ssKw').addEventListener('keydown', e=>{ if(e.key==='Enter') ssFind(false); });
 $('#ssAdd').onclick = async ()=>{
   const kw = $('#ssKw').value.trim(), data = $('#ssPaste').value.trim();
