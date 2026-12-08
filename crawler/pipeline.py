@@ -716,7 +716,7 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
         log.warning("no site export given: every product counts as new (use --site-export)")
     new, upd, rev = split_against_site(merged, site, float(dd.get("same_threshold", 0.92)),
                                        float(dd.get("review_threshold", 0.8)),
-                                       same_numbers=bool(run_opts(d).get("keep_rows")))
+                                       same_numbers=bool(run_opts(d).get("keep_rows") or run_opts(d).get("trust")))
     from .brandfix import fill_brands
     try:                                                   # our site's brands, for a page whose brand field is another's
         from .pricelist import _known_brands

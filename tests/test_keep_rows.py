@@ -42,6 +42,9 @@ class KeepRows(unittest.TestCase):
             row2 = dict(row, name="زانو 90 درجه پلی پروپیلن 40 گیتی پسند")
             new, upd, rev = split_against_site(pd.DataFrame([row2]), site, same_numbers=True)
             self.assertEqual(len(upd), 1)                                  # the same size is still found
+            row3 = dict(row, name="زانو 90 درجه پلی پروپیلن 40 گیتی پسند مدل 7")
+            new, upd, rev = split_against_site(pd.DataFrame([row3]), site, same_numbers=True)
+            self.assertEqual(len(upd), 1)                                  # one name's numbers inside the other's
         finally:
             dedupe.SiteIndex = orig
 
