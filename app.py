@@ -1142,13 +1142,15 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "supply"]:              # (16 Nov) suppliers of a product: every source, one list
                 from crawler import supply_sources as SS
                 kw = (q.get("kw") or "").strip()
-                if not kw:
-                    return self._err("اسم کالا را بدهید")
-                f_ = SS.out_path(build_cfg(), kw)
+                brand = (q.get("brand") or "").strip()          # (8 Dec) one finder for product and brand
+                if not kw and not brand:
+                    return self._err("اسم کالا یا برند را بدهید")
+                f_ = SS.out_path(build_cfg(), SS.label(kw, brand))
                 if q.get("cached") == "1":
-                    return self._json(json.loads(f_.read_text(encoding="utf-8")) if f_.exists() else {"kw": kw, "none": True})
+                    return self._json(json.loads(f_.read_text(encoding="utf-8")) if f_.exists()
+                                      else {"kw": SS.label(kw, brand), "none": True})
                 src = [x for x in (q.get("src") or "").split(",") if x] or None
-                return self._json(SS.find(build_cfg(), kw, src))
+                return self._json(SS.find(build_cfg(), kw, src, brand=brand, place=q.get("place", "1") != "0"))
             if parts == ["api", "supply", "bookmarklet"]:
                 from crawler import supply_sources as SS
                 return self._json({"js": SS.BOOKMARKLET})
@@ -1481,7 +1483,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not kw or not isinstance(data, dict):
                     return self._err("اسم کالا و متن کپی‌شده را بدهید")
                 res = SS.save_import(build_cfg(), kw, data)
-                return self._json({**res, "result": SS.find(build_cfg(), kw, [])})
+                return self._json({**res, "result": SS.find(build_cfg(), kw, [], place=False)})
             if parts[:3] == ["api", "suppliers", "note"]:
                 from crawler import suppliers as SUP
                 body = self._jbody()

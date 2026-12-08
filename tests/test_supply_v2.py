@@ -92,3 +92,75 @@ class SupplyV2(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SupplyV3(unittest.TestCase):
+    """(8 Dec) one finder for product and brand, Basalam booths, places on the map."""
+
+    def test_maps_rows_have_coordinates(self):
+        places = {"places": [{"title": "ابزار رضوان", "category": "فروشگاه ابزار", "phoneNumber": "021 5555 1234",
+                              "latitude": 35.68, "longitude": 51.41}]}
+        with mock.patch.object(SS, "_serper", return_value=places):
+            out = SS.maps({}, Fetch(), "دریل همزن")
+        self.assertEqual((out["rows"][0]["lat"], out["rows"][0]["lng"]), (35.68, 51.41))
+        m = SS.merge(out["rows"])
+        self.assertEqual(m[0]["lat"], 35.68)
+
+    def test_markets_basalam_booths_from_google_only(self):
+        j = {"organic": [
+            {"link": "https://basalam.com/abzarsaberi/product/1", "title": "دریل همزن دو محوره از غرفه ابزار صابری", "snippet": ""},
+            {"link": "https://basalam.com/abzarsaberi/product/2", "title": "دریل همزن دیگر", "snippet": ""},
+            {"link": "https://basalam.com/toska.kala/product/3", "title": "خرید دریل همزن", "snippet": ""},
+            {"link": "https://basalam.com/x/product/4", "title": "کیف ابزار", "snippet": ""}]}
+        f = Fetch()
+        f.get = mock.Mock(side_effect=AssertionError("Basalam is never read"))
+        with mock.patch.object(SS, "_serper", return_value=j):
+            out = SS.markets({}, f, "دریل همزن")
+        names = [r["name"] for r in out["rows"]]
+        self.assertEqual(names, ["ابزار صابری", "toska.kala"])
+        self.assertEqual(out["rows"][0]["url"], "https://basalam.com/abzarsaberi")
+
+    def test_locate_by_name(self):
+        g = SS.merge([SS.row("ابزار صابری", "basalam"), SS.row("خرید دریل همزن | سایت", "google"),
+                      SS.row("دارای مکان", "maps", lat=1.0, lng=2.0)])
+        places = {"places": [{"title": "ابزار صابری (شعبه ۲)", "latitude": 35.7, "longitude": 51.4, "phoneNumber": "09121234567",
+                              "address": "حسن آباد"}]}
+        with mock.patch.object(SS, "_serper", return_value=places) as s:
+            n = SS.locate({}, Fetch(), g)
+        self.assertEqual(n, 1)                                  # product titles and placed ones are not looked up
+        x = next(r for r in g if r["name"] == "ابزار صابری")
+        self.assertEqual((x["lat"], x["phones"], x["city"]), (35.7, ["09121234567"], "حسن آباد"))
+        self.assertIn("maps", x["sources"])
+        self.assertEqual(s.call_count, 1)
+
+    def test_find_with_brand_joins_brand_finder(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = {"_data_dir": Path(d)}
+            brand_out = {"searches": 7, "suppliers": [
+                {"name": "نمایندگی رونیکس حسن آباد", "url": "https://ronix-hz.ir", "phones": ["02166001122"], "address": "حسن آباد",
+                 "kind": "official", "snippet": "نماینده رسمی", "topic": 1, "items": 0},
+                {"name": "تعمیرگاه", "url": "", "phones": ["0912"], "kind": "shop", "topic": -1}]}
+            calls = []
+            def src(cfg_, f, q):
+                calls.append(q); return {"rows": [], "searches": 1}
+            with mock.patch("crawler.pipeline._fetchers", return_value={"iran": Fetch()}), \
+                    mock.patch("crawler.suppliers.find", return_value=brand_out), \
+                    mock.patch.object(SS, "_serper", return_value={"places": []}), \
+                    mock.patch.dict(SS.SOURCES, {k: src for k in SS.SOURCES}):
+                out = SS.find(cfg, "دریل همزن", None, brand="رونیکس", place=False)
+            self.assertTrue(all(q == "دریل همزن رونیکس" for q in calls))
+            self.assertEqual(out["kw"], "دریل همزن رونیکس")
+            names = [g["name"] for g in out["merged"]]
+            self.assertIn("نمایندگی رونیکس حسن آباد", names)
+            self.assertNotIn("تعمیرگاه", names)
+            self.assertEqual(out["merged"][0]["kind"], "official")
+            self.assertTrue((Path(d) / "suppliers").exists())
+
+    def test_brand_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch("crawler.pipeline._fetchers", return_value={"iran": Fetch()}), \
+                    mock.patch("crawler.suppliers.find", return_value={"searches": 0, "suppliers": []}), \
+                    mock.patch.object(SS, "_serper", return_value={}), \
+                    mock.patch.dict(SS.SOURCES, {k: (lambda c, f, q: {"rows": [], "searches": 0}) for k in SS.SOURCES}):
+                out = SS.find({"_data_dir": Path(d)}, "", None, brand="رونیکس", place=False)
+            self.assertEqual((out["kw"], out["product"], out["brand"]), ("رونیکس", "", "رونیکس"))

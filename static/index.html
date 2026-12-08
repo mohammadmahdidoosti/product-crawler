@@ -525,22 +525,35 @@ td select,td input{padding:3px 6px;font-size:12.5px}
   <!-- ===================== SELLERS ===================== -->
   <section class="page" id="page-sellers">
     <div class="card" style="margin-bottom:14px">
-      <h3 style="margin:0 0 4px">تأمین‌کننده‌ی این کالا</h3>
-      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا را بدهید (مثلاً: بذر هویج، کودپاش، دستگاه جوش). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس جمع می‌شوند: گوگل و نقشه، نقشه‌ی بازارهای همان صنف در تهران (حسن‌آباد، لاله‌زار، شادآباد…)، فروشگاه‌هایی که در کراول خودمان این کالا را دارند، فهرست‌های مشاغل (ایران تجارت، بهترینو، لیسته)، انجمن‌ها و اعضایشان، کانال‌های تلگرام/ایتا/بله/روبیکا. نمایشگاه بین‌المللی و جستجوی سراسری بله و ایتا را با دکمه‌ی «جمع‌کن» از مرورگر خودتان اضافه کنید. هر کالا حدود ۲۵ جستجو (حدود ۳ سنت).</p>
+      <h3 style="margin:0 0 4px">تأمین‌کننده‌یاب (کالا و برند)</h3>
+      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا، یا برند، یا هر دو را بدهید (مثلاً: «دریل همزن» + «رونیکس»). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس و روی نقشه جمع می‌شوند: گوگل و نقشه، نقشه‌ی بازارهای همان صنف در تهران (حسن‌آباد، لاله‌زار، شادآباد…)، فروشگاه‌هایی که در کراول خودمان این کالا/برند را دارند، فهرست‌های مشاغل (ایران تجارت، بهترینو، لیسته)، غرفه‌های باسلام (از گوگل)، انجمن‌ها، کانال‌های تلگرام/ایتا/بله/روبیکا؛ با برند: نمایندگی‌ها، واردکننده‌ها، پخش عمده و لیست قیمت برند، و نمایندگی‌های برند در بازارهای صنف. هر جستجو حدود ۳۰ تا ۵۰ جستجوی گوگل (۳ تا ۵ سنت) و ۵ تا ۱۰ دقیقه.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input id="ssKw" placeholder="اسم کالا" style="flex:0 0 220px">
+        <input id="ssKw" placeholder="اسم کالا (مثلاً: دریل همزن)" style="flex:0 0 200px">
+        <input id="ssBrand" placeholder="برند (اختیاری، مثلاً: رونیکس)" style="flex:0 0 170px">
         <label><input type="checkbox" class="ssSrc" value="google" checked> گوگل و نقشه</label>
         <label><input type="checkbox" class="ssSrc" value="maps" checked> نقشه‌ی بازارها</label>
         <label><input type="checkbox" class="ssSrc" value="pool" checked> کراول خودمان</label>
         <label><input type="checkbox" class="ssSrc" value="dirs" checked> فهرست مشاغل</label>
+        <label><input type="checkbox" class="ssSrc" value="markets" checked> باسلام</label>
         <label><input type="checkbox" class="ssSrc" value="assoc" checked> انجمن‌ها</label>
         <label><input type="checkbox" class="ssSrc" value="channels" checked> کانال‌ها</label>
+        <label><input type="checkbox" id="ssPlace" checked> جای هر کدام روی نقشه</label>
         <button class="btn" id="ssGo">پیدا کن</button>
         <button class="btn ghost" id="ssOld">نتیجه‌ی قبلی</button>
         <button class="btn ghost" id="ssCsv">فایل تماس (CSV)</button>
       </div>
       <div id="ssMsg" style="margin-top:6px;font-size:13px"></div>
       <div id="ssTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+      <div id="ssMapBox" style="display:none;margin-top:8px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px">
+          <span>منبع‌ها:</span><span id="ssSrcF" style="display:flex;gap:8px;flex-wrap:wrap"></span>
+          <span style="margin-inline-start:auto">روی نقشه کلیک کنید تا محدوده بگذارید؛ شعاع <input id="ssRad" type="number" value="1" min="0.2" step="0.2" style="width:60px"> کیلومتر</span>
+          <label><input type="checkbox" id="ssIn"> فقط داخل محدوده</label>
+          <button class="btn ghost" id="ssClr" style="padding:2px 10px">پاک کردن محدوده</button>
+        </div>
+        <div id="ssMap" style="height:420px;margin-top:6px;border-radius:8px"></div>
+        <div id="ssMapInfo" style="font-size:12.5px;margin-top:4px;color:var(--muted,#777)"></div>
+      </div>
       <div class="tablewrap" style="max-height:560px;margin-top:8px"><table id="ssTable"></table></div>
       <details style="margin-top:10px"><summary style="cursor:pointer">افزودن از مرورگر خودم (نمایشگاه، بله، ایتا، روبیکا)</summary>
         <ol style="font-size:13px;line-height:1.9;margin:6px 0">
@@ -551,18 +564,6 @@ td select,td input{padding:3px 6px;font-size:12.5px}
         <textarea id="ssPaste" rows="3" style="width:100%" placeholder="متن کپی‌شده را اینجا بچسبانید"></textarea>
         <button class="btn" id="ssAdd" style="margin-top:6px">افزودن</button>
       </details>
-    </div>
-    <div class="card" style="margin-bottom:14px">
-      <h3 style="margin:0 0 4px">تأمین‌کننده‌ی یک برند را پیدا کن</h3>
-      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">برای برندی که سفارشش آمده: نمایندگی‌ها، واردکننده‌ها، پخش عمده، لیست قیمت PDF، کانال‌ها و مغازه‌های تهران از گوگل و نقشه، به‌علاوه‌ی فروشنده‌هایی که خودمان کراول کرده‌ایم. هر برند حدود ۷ جستجو (کمتر از یک سنت). بعد از تماس، «خوب بود» یا «نه» بزنید تا دفعه‌ی بعد بالا یا پایین بیاید.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="spBrand" placeholder="برند (مثلاً: لیفان)" style="flex:0 0 170px">
-        <input id="spCtx" placeholder="نوع کالا (مثلاً: سمپاش، ابزار)" style="flex:0 0 190px">
-        <input id="spAka" placeholder="اسم‌های دیگر با ویرگول (Lifan)" style="flex:1;min-width:160px">
-        <button class="btn" id="spGo">پیدا کن</button>
-      </div>
-      <div id="spMsg" style="margin-top:6px;font-size:13px"></div>
-      <div class="tablewrap" style="max-height:520px;margin-top:8px"><table id="spTable"></table></div>
     </div>
     <div class="card" style="margin-bottom:14px">
       <h3 style="margin:0 0 8px">این محصول از کدام تأمین‌کننده است؟</h3>
@@ -1356,19 +1357,63 @@ function supRender(){
   $('#spTable').querySelectorAll('tr').forEach((tr,j)=>{ if(!j) return; const x = SP_LAST.suppliers[j-1];
     tr.querySelectorAll('button').forEach((b,k)=>b.classList.toggle('ghost', ['good','ok','no'][k]!==x.verdict)); });
 }
-$('#spGo').onclick = ()=>supFind(false);
-['spBrand','spCtx','spAka'].forEach(id=>$('#'+id).addEventListener('keydown', e=>{ if(e.key==='Enter') supFind(false); }));
+// (8 Dec) the brand finder is now part of the one supplier finder below (brand box)
 
 // ---------------- suppliers of a product (crawler/supply_sources.py)
-const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر', pool:'کراول خودمان', dirs:'فهرست مشاغل'};
-const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', maps:'نقشه‌ی بازارها', pool:'کراول خودمان', dirs:'فهرست مشاغل', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
+const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', basalam:'باسلام'};
+const SS_COL = {maps:'#2563eb', google:'#64748b', pool:'#16a34a', dirs:'#d97706', brand:'#dc2626', basalam:'#db2777', assoc:'#7c3aed', telegram:'#0ea5e9', eitaa:'#0ea5e9', bale:'#0ea5e9', rubika:'#0ea5e9', iranfair:'#a16207', import:'#a16207'};
+let SS_MAP = null, SS_LAYER = null, SS_CIRCLE = null, SS_OFF = new Set();
+const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', maps:'نقشه‌ی بازارها', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', markets:'باسلام', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
 let SS_LAST = null, SS_TAB = 'merged';
+function ssIn(x){                                   // (8 Dec) the source and area filters
+  const srcs = x.sources || [x.source];
+  if(srcs.length && srcs.every(s=>SS_OFF.has(s))) return false;
+  if(SS_CIRCLE && $('#ssIn').checked){ if(!x.lat) return false;
+    return SS_MAP.distance([x.lat, x.lng], SS_CIRCLE.getLatLng()) <= SS_CIRCLE.getRadius(); }
+  return true;
+}
 function ssRows(){
   if(!SS_LAST || SS_LAST.none) return [];
-  return SS_TAB === 'merged' ? (SS_LAST.merged||[]) : ((SS_LAST.sections||{})[SS_TAB]||{}).rows || [];
+  return SS_TAB === 'merged' ? (SS_LAST.merged||[]).filter(ssIn) : ((SS_LAST.sections||{})[SS_TAB]||{}).rows || [];
+}
+function ssLoadMap(){
+  if(window.L) return Promise.resolve();
+  return new Promise((ok, bad)=>{ const c = document.createElement('link'); c.rel='stylesheet'; c.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    const j = document.createElement('script'); j.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; j.onload=ok; j.onerror=bad; document.head.appendChild(j); });
+}
+async function ssMapRender(){
+  const all = (SS_LAST && SS_LAST.merged) || [];
+  $('#ssMapBox').style.display = all.length ? '' : 'none';
+  if(!all.length) return;
+  const present = [...new Set(all.flatMap(x=>x.sources||[x.source]))];
+  $('#ssSrcF').innerHTML = present.map(s=>{ const n = all.filter(x=>(x.sources||[x.source]).includes(s)).length;
+    return `<label style="white-space:nowrap"><input type="checkbox" ${SS_OFF.has(s)?'':'checked'} onchange="this.checked?SS_OFF.delete('${s}'):SS_OFF.add('${s}');ssRender()"> <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${SS_COL[s]||'#999'}"></span> ${SS_SRC[s]||esc(s)} (${fa(n)})</label>`; }).join('');
+  try{ await ssLoadMap(); }catch(e){ $('#ssMapInfo').textContent = 'نقشه بار نشد (اینترنت یا فیلتر)'; return; }
+  if(!SS_MAP){
+    SS_MAP = L.map('ssMap').setView([35.69, 51.40], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}).addTo(SS_MAP);
+    SS_LAYER = L.layerGroup().addTo(SS_MAP);
+    SS_MAP.on('click', e=>{ if(SS_CIRCLE) SS_CIRCLE.remove();
+      SS_CIRCLE = L.circle(e.latlng, {radius: (+$('#ssRad').value||1)*1000, color:'#111', weight:1, fillOpacity:.06}).addTo(SS_MAP);
+      $('#ssIn').checked = true; ssRender(); });
+    $('#ssRad').onchange = ()=>{ if(SS_CIRCLE){ SS_CIRCLE.setRadius((+$('#ssRad').value||1)*1000); ssRender(); } };
+    $('#ssIn').onchange = ()=>ssRender();
+    $('#ssClr').onclick = ()=>{ if(SS_CIRCLE){ SS_CIRCLE.remove(); SS_CIRCLE = null; } $('#ssIn').checked = false; ssRender(); };
+  }
+  setTimeout(()=>SS_MAP.invalidateSize(), 50);
+  SS_LAYER.clearLayers();
+  const shown = all.filter(ssIn), pts = shown.filter(x=>x.lat);
+  pts.forEach(x=>{ const s0 = (x.sources||[x.source])[0];
+    L.circleMarker([x.lat, x.lng], {radius: 6 + Math.min((x.sources||[]).length-1, 3)*2, color: SS_COL[s0]||'#999', weight: 2, fillOpacity: .7})
+     .bindPopup(`<b>${esc(x.name)}</b><br>${(x.phones||[]).map(p=>`<a href="tel:${esc(p)}">${esc(p)}</a>`).join(' · ')}<br><small>${(x.sources||[x.source]).map(s=>SS_SRC[s]||s).join('، ')}<br>${esc(x.evidence||'')}</small>`)
+     .addTo(SS_LAYER); });
+  const inMap = all.filter(x=>x.lat).length;
+  $('#ssMapInfo').textContent = `${fa(inMap)} از ${fa(all.length)} تأمین‌کننده روی نقشه‌اند` + (SS_CIRCLE && $('#ssIn').checked ? ` · ${fa(shown.length)} داخل محدوده` : '') + ' · رنگ = اولین منبع، نقطه‌ی بزرگ‌تر = در چند منبع';
+  if(!SS_CIRCLE && pts.length && !SS_MAP._ssFit){ SS_MAP.fitBounds(pts.map(x=>[x.lat,x.lng]), {maxZoom: 14, padding:[20,20]}); SS_MAP._ssFit = true; }
 }
 function ssRender(){
   if(!SS_LAST) return;
+  ssMapRender();
   const secs = ['merged', ...Object.keys(SS_LAST.sections||{})];
   $('#ssTabs').innerHTML = secs.map(s=>{ const n = s==='merged' ? (SS_LAST.merged||[]).length : ((SS_LAST.sections[s]||{}).rows||[]).length;
     return `<button class="btn ${SS_TAB===s?'':'ghost'}" style="padding:2px 10px;font-size:12.5px" onclick="SS_TAB='${s}';ssRender()">${SS_SEC[s]||s} (${fa(n)})</button>`; }).join('');
@@ -1383,18 +1428,19 @@ function ssRender(){
       <td class="ltr" style="font-size:12px">${x.site?`<a href="https://${esc(x.site)}" target="_blank" rel="noopener">${esc(x.site)}</a><br>`:''}${x.channel?(x.channel.startsWith('http')?`<a href="${esc(x.channel)}" target="_blank" rel="noopener">${esc(x.channel.replace('https://',''))}</a>`:esc(x.channel)):''}</td>
       <td style="font-size:12px">${(x.sources||[x.source]).map(s=>SS_SRC[s]||esc(s)).join('، ')}</td>
       <td style="font-size:12px;max-width:320px">${esc(x.evidence||'')}</td>
-      ${merged?`<td style="white-space:nowrap">${['good','ok','no'].map(v=>`<button class="btn ${x.verdict===v?'':'ghost'}" style="padding:2px 8px;font-size:12px" onclick="ssNote(${i},'${v}')">${SP_V[v]}</button>`).join(' ')}</td>`:''}</tr>`).join('')
+      ${merged?`<td style="white-space:nowrap">${['good','ok','no'].map(v=>`<button class="btn ${x.verdict===v?'':'ghost'}" style="padding:2px 8px;font-size:12px" onclick="ssNote(${(SS_LAST.merged||[]).indexOf(x)},'${v}')">${SP_V[v]}</button>`).join(' ')}</td>`:''}</tr>`).join('')
     : '<tr><td class="empty">در این بخش چیزی نیست.</td></tr>');
 }
 async function ssFind(cached){
-  const kw = $('#ssKw').value.trim(); if(!kw){ toast('اسم کالا را بنویسید', true); return; }
-  const src = [...document.querySelectorAll('.ssSrc:checked')].map(x=>x.value).join(',');
-  $('#ssMsg').textContent = cached ? '' : 'در حال جستجو… (۱ تا ۳ دقیقه)';
-  try{ SS_LAST = await api(`/api/supply?kw=${encodeURIComponent(kw)}&src=${encodeURIComponent(src)}` + (cached?'&cached=1':'')); }
+  const kw = $('#ssKw').value.trim(), brand = $('#ssBrand').value.trim();
+  if(!kw && !brand){ toast('اسم کالا یا برند را بنویسید', true); return; }
+  const src = [...document.querySelectorAll('.ssSrc:checked')].map(x=>x.value).concat(brand?['brand']:[]).join(',');
+  $('#ssMsg').textContent = cached ? '' : 'در حال جستجو… (۵ تا ۱۰ دقیقه؛ صفحه را باز بگذارید)';
+  try{ SS_LAST = await api(`/api/supply?kw=${encodeURIComponent(kw)}&brand=${encodeURIComponent(brand)}&src=${encodeURIComponent(src)}&place=${$('#ssPlace').checked?1:0}` + (cached?'&cached=1':'')); }
   catch(e){ $('#ssMsg').textContent = 'خطا: '+e.message; return; }
   if(SS_LAST.none){ $('#ssMsg').textContent = 'برای این کالا هنوز جستجویی نشده'; $('#ssTable').innerHTML=''; $('#ssTabs').innerHTML=''; return; }
   $('#ssMsg').innerHTML = `<b>${fa((SS_LAST.merged||[]).length)}</b> تأمین‌کننده` + (cached?'':`، با ${fa(SS_LAST.searches||0)} جستجو`) + ` — ${esc(SS_LAST.at||'')}`;
-  SS_TAB = 'merged'; ssRender();
+  SS_TAB = 'merged'; SS_OFF = new Set(); if(SS_MAP) SS_MAP._ssFit = false; ssRender();
 }
 async function ssNote(i, v){
   const x = SS_LAST.merged[i];
@@ -1406,15 +1452,15 @@ $('#ssOld').onclick = ()=>ssFind(true);
 $('#ssCsv').onclick = ()=>{                       // (8 Dec) the merged list as a calling sheet
   if(!SS_LAST || !(SS_LAST.merged||[]).length){ toast('اول جستجو کنید', true); return; }
   const q = v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head = ['امتیاز','نام','نوع','تلفن‌ها','سایت','کانال','آدرس/محله','منبع‌ها','شاهد','نتیجه‌ی تماس'];
-  const lines = [head.map(q).join(',')].concat(SS_LAST.merged.map(x=>[x.total, x.name, SP_KIND[x.kind]||x.kind, (x.phones||[]).join(' | '),
-    x.site, x.channel, x.city, (x.sources||[x.source]).map(s=>SS_SRC[s]||s).join('، '), x.evidence, SP_V[x.verdict]||''].map(q).join(',')));
+  const head = ['امتیاز','نام','نوع','تلفن‌ها','سایت','کانال','آدرس/محله','منبع‌ها','شاهد','عرض جغرافیایی','طول جغرافیایی','نتیجه‌ی تماس'];
+  const lines = [head.map(q).join(',')].concat(SS_LAST.merged.filter(ssIn).map(x=>[x.total, x.name, SP_KIND[x.kind]||x.kind, (x.phones||[]).join(' | '),
+    x.site, x.channel, x.city, (x.sources||[x.source]).map(s=>SS_SRC[s]||s).join('، '), x.evidence, x.lat||'', x.lng||'', SP_V[x.verdict]||''].map(q).join(',')));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')], {type:'text/csv'}));
-  a.download = `suppliers_${SS_LAST.kw}.csv`; a.click();
+  a.download = `suppliers_${SS_LAST.kw}${SS_CIRCLE&&$('#ssIn').checked?'_area':''}.csv`; a.click();
 };
-$('#ssKw').addEventListener('keydown', e=>{ if(e.key==='Enter') ssFind(false); });
+['ssKw','ssBrand'].forEach(id=>$('#'+id).addEventListener('keydown', e=>{ if(e.key==='Enter') ssFind(false); }));
 $('#ssAdd').onclick = async ()=>{
-  const kw = $('#ssKw').value.trim(), data = $('#ssPaste').value.trim();
+  const kw = [$('#ssKw').value.trim(), $('#ssBrand').value.trim()].filter(Boolean).join(' '), data = $('#ssPaste').value.trim();
   if(!kw || !data){ toast('اسم کالا و متن کپی‌شده لازم است', true); return; }
   try{ const r = await post('/api/supply/import', {kw, data}); toast(`${fa(r.added)} مورد اضافه شد`); $('#ssPaste').value='';
        SS_LAST = r.result; SS_TAB='merged'; ssRender(); $('#ssMsg').innerHTML = `<b>${fa((SS_LAST.merged||[]).length)}</b> تأمین‌کننده — ${esc(SS_LAST.at||'')}`; }

@@ -48,7 +48,7 @@ LABEL = re.compile(r"^(نام\s*شرکت|نام|شرکت|مدیر\s*عامل|ت�
 CHANNEL_APPS = {"t.me": "تلگرام", "eitaa.com": "ایتا", "ble.ir": "بله", "rubika.ir": "روبیکا"}
 SOURCE_FA = {"google": "گوگل", "maps": "نقشه گوگل", "assoc": "انجمن", "telegram": "تلگرام", "eitaa": "ایتا",
              "bale": "بله", "rubika": "روبیکا", "iranfair": "نمایشگاه بین‌المللی", "import": "از مرورگر",
-             "pool": "کراول خودمان", "dirs": "فهرست مشاغل"}
+             "pool": "کراول خودمان", "dirs": "فهرست مشاغل", "brand": "نمایندگی برند", "basalam": "باسلام"}
 
 
 def out_path(cfg: dict, kw: str) -> Path:
@@ -105,11 +105,12 @@ def broader(kw: str) -> list[str]:
 
 
 def row(name: str, source: str, *, kind: str = "", phones=None, emails=None, site: str = "", channel: str = "",
-        app: str = "", city: str = "", evidence: str = "", url: str = "", score: int = 0) -> dict:
+        app: str = "", city: str = "", evidence: str = "", url: str = "", score: int = 0,
+        lat: float | None = None, lng: float | None = None) -> dict:
     return {"name": re.sub(r"\s+", " ", str(name or "")).strip()[:90], "source": source, "kind": kind or "shop",
             "phones": list(dict.fromkeys(phones or []))[:6], "emails": list(dict.fromkeys(emails or []))[:4],
             "site": site, "channel": channel, "app": app, "city": city, "evidence": str(evidence or "")[:220],
-            "url": url, "score": score}
+            "url": url, "score": score, "lat": lat, "lng": lng}
 
 
 # ---------------------------------------------------------------- contact blocks in a page (associations, imports)
@@ -207,7 +208,7 @@ def google(cfg: dict, f, kw: str) -> dict:
                 rows.append(row(p.get("title", ""), "maps", kind=kind_of(t, p.get("website", "")),
                                 phones=loose_phones(p.get("phoneNumber", "")), site=_host(p.get("website", "")),
                                 city=p.get("address", ""), evidence=p.get("category", ""), url=p.get("website", ""),
-                                score=2 if p.get("phoneNumber") else 0))
+                                score=2 if p.get("phoneNumber") else 0, lat=p.get("latitude"), lng=p.get("longitude")))
             continue
         for o in j.get("organic") or []:
             url, t = o.get("link", ""), f"{o.get('title', '')} {o.get('snippet', '')}"
@@ -430,7 +431,7 @@ def _place_row(p: dict, why: str) -> dict | None:
                site="" if "google." in _host(p.get("website", "")) else _host(p.get("website", "")),
                city=p.get("address", "") or why, evidence=p.get("category", ""),
                url=p.get("website", "") or (f"https://maps.google.com/?cid={p['cid']}" if p.get("cid") else ""),
-               score=2 if p.get("phoneNumber") else 0)
+               score=2 if p.get("phoneNumber") else 0, lat=p.get("latitude"), lng=p.get("longitude"))
 
 
 def maps(cfg: dict, f, kw: str) -> dict:
@@ -531,6 +532,88 @@ def directories(cfg: dict, f, kw: str) -> dict:
     return {"rows": rows, "searches": n}
 
 
+# ---------------------------------------------------------------- 8. (8 Dec) the brand: one finder for product and brand
+def brand_rows(cfg: dict, brand: str, kw: str = "") -> dict:
+    """The brand finder (suppliers.py: نمایندگی / نماینده رسمی / پخش عمده / لیست قیمت / کانال + Maps + our crawl),
+    its candidates as rows of this list, so a product and a brand are looked up in one place."""
+    from . import suppliers as SUP
+    out = SUP.find(cfg, brand, [], kw)
+    rows = []
+    for c in out.get("suppliers") or []:
+        if c.get("topic", 0) < 0:
+            continue
+        ev = " · ".join(x for x in (c.get("snippet", ""), f"{c['items']} کالای {brand} در کراول ما" if c.get("items") else "") if x)
+        rows.append(row(c.get("name", ""), "brand", kind=c.get("kind", "shop"), phones=c.get("phones") or [],
+                        site=_host(c.get("url", "")) if "google." not in _host(c.get("url", "")) else "",
+                        city=c.get("address", ""), evidence=f"برند {brand}: " + ev, url=c.get("url", ""),
+                        score=4 if c.get("kind") == "official" else 2))
+    return {"rows": rows, "searches": out.get("searches", 0)}
+
+
+def brand_maps(cfg: dict, f, brand: str, kw: str = "") -> dict:
+    """The brand's representatives and sellers in the trade's bazaars (Maps), e.g. «نمایندگی رونیکس حسن آباد»."""
+    rows, n = [], 0
+    for q in [f"نمایندگی {brand} {a} تهران" for a in areas_for(cfg, f"{kw} {brand}")][:3] + [f"نمایندگی {brand} تهران"]:
+        j = _serper(f, "places", q)
+        n += 1
+        for p in j.get("places") or []:
+            r_ = _place_row(p, q)
+            if r_:
+                rows.append({**r_, "source": "brand"})
+    return {"rows": rows, "searches": n}
+
+
+# ---------------------------------------------------------------- 9. (8 Dec) marketplaces: Basalam booths through Google
+# Basalam's robots.txt closes the site to robots and Digikala's API refuses outside callers (403), so nothing is read
+# from them: only what Google shows (title, address). A booth's name then gets its phone and place from Maps (locate).
+BOOTH = re.compile(r"(?:از\s*)?غرفه\s*([^|–\-،,]{2,40})")
+
+
+def markets(cfg: dict, f, kw: str) -> dict:
+    rows, n, seen = [], 0, set()
+    j = _serper(f, "search", f"site:basalam.com {kw}")
+    n += 1
+    for o in (j.get("organic") or [])[:10]:
+        url, t = o.get("link", ""), f"{o.get('title', '')} {o.get('snippet', '')}"
+        m = re.match(r"https?://(?:www\.)?basalam\.com/([^/?#]+)/product/", url)
+        if not m or not mentions(t, kw):
+            continue
+        slug = m.group(1)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        b = BOOTH.search(t)
+        rows.append(row((b.group(1).strip() if b else slug), "basalam", kind="shop", site="",
+                        evidence=f"غرفه‌ی باسلام: {o.get('title', '')[:80]}", url=f"https://basalam.com/{slug}", score=1))
+    return {"rows": rows, "searches": n}
+
+
+# ---------------------------------------------------------------- place on the map: Maps by name for those without
+def locate(cfg: dict, f, groups: list[dict], limit: int = 15) -> int:
+    """The suppliers without a place (crawl, directories, Basalam, Google pages) looked up on Maps by their name:
+    coordinates, address and phone when Maps' place has the same name. At most `limit` searches."""
+    n = 0
+    for g in groups:
+        if n >= limit:
+            break
+        if g.get("lat") or g.get("app") or len(g.get("name", "")) < 3 or re.search(r"خرید|قیمت|مشخصات|لیست|انواع|\|", g["name"]):
+            continue
+        j = _serper(f, "places", f"{g['name']} تهران")
+        n += 1
+        a = norm_text(g["name"])
+        for p in (j.get("places") or [])[:2]:
+            b = norm_text(p.get("title", ""))
+            site_ok = g.get("site") and _host(p.get("website", "")) == g["site"]
+            if site_ok or (a[:10] and a[:10] in b) or (b[:10] and b[:10] in a):
+                g["lat"], g["lng"] = p.get("latitude"), p.get("longitude")
+                g["city"] = g.get("city") or p.get("address", "")
+                g["phones"] = list(dict.fromkeys(g["phones"] + loose_phones(p.get("phoneNumber", ""))))[:6]
+                if "maps" not in g["sources"]:
+                    g["sources"].append("maps")
+                break
+    return n
+
+
 # ---------------------------------------------------------------- merge
 RANK = {"official": 5, "wholesale": 4, "price_list": 3, "channel": 3, "shop": 1}
 
@@ -552,8 +635,8 @@ def merge(rows: list[dict], notes: dict | None = None) -> list[dict]:
             g = groups[gi]
             for fld in ("phones", "emails"):
                 g[fld] = list(dict.fromkeys(g[fld] + r[fld]))[:6]
-            for fld in ("site", "channel", "app", "city", "url"):
-                g[fld] = g[fld] or r[fld]
+            for fld in ("site", "channel", "app", "city", "url", "lat", "lng"):
+                g[fld] = g.get(fld) or r.get(fld)
             if len(r["name"]) > 2 and (not g["name"] or g["source"] in ("google", "maps") and r["source"] in ("iranfair", "assoc")):
                 g["name"] = r["name"]
             if r["source"] not in g["sources"]:
@@ -576,28 +659,44 @@ def merge(rows: list[dict], notes: dict | None = None) -> list[dict]:
     return sorted(groups, key=lambda g: -g["total"])
 
 
-SOURCES = {"google": google, "maps": maps, "pool": pool, "dirs": directories, "assoc": associations,
-           "channels": channels}
+SOURCES = {"google": google, "maps": maps, "pool": pool, "dirs": directories, "markets": markets,
+           "assoc": associations, "channels": channels}
 
 
-def find(cfg: dict, kw: str, which: list[str] | None = None) -> dict:
-    """Run the chosen sources for a keyword; keep earlier sections that were not run again, and the imports."""
+def label(kw: str, brand: str = "") -> str:
+    return " ".join(x for x in (kw.strip(), brand.strip()) if x)
+
+
+def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", place: bool = True) -> dict:
+    """Run the chosen sources for a product (and/or a brand); keep earlier sections that were not run again, and the
+    imports. (8 Dec) One finder: with a brand, the brand finder's candidates and the brand's representatives in the
+    trade's bazaars come in too; every source looks for «product brand». place: those without a place on the map
+    get one from Maps by their name (at most 15 searches)."""
     from .pipeline import _fetchers
     f = _fetchers(cfg)["iran"]
-    p = out_path(cfg, kw)
+    q = label(kw, brand)
+    p = out_path(cfg, q)
     old = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     sections = old.get("sections", {})
     searches = 0
     for name in (list(SOURCES) if which is None else which):
         if name not in SOURCES:
             continue
-        res = SOURCES[name](cfg, f, kw)
+        res = SOURCES[name](cfg, f, q)
         searches += res.get("searches", 0)
         sections[name] = {**res, "at": time.strftime("%Y-%m-%d %H:%M")}
-    imp = imports_of(cfg, kw)
+    if brand and (which is None or "brand" in which):
+        r1, r2 = brand_rows(cfg, brand, kw), brand_maps(cfg, f, brand, kw)
+        searches += r1["searches"] + r2["searches"]
+        sections["brand"] = {"rows": r1["rows"] + r2["rows"], "searches": r1["searches"] + r2["searches"],
+                             "at": time.strftime("%Y-%m-%d %H:%M")}
+    imp = imports_of(cfg, q)
     sections["imports"] = {"rows": imp}
-    allrows = [r for s in sections.values() for r in s.get("rows", [])]
-    out = {"kw": kw, "at": time.strftime("%Y-%m-%d %H:%M"), "searches": searches, "broader": broader(kw),
-           "sections": sections, "merged": merge(allrows, notes_for(cfg, kw))}
+    allrows = [r for s_ in sections.values() for r in s_.get("rows", [])]
+    merged = merge(allrows, notes_for(cfg, q))
+    if place:
+        searches += locate(cfg, f, merged)
+    out = {"kw": q, "product": kw, "brand": brand, "at": time.strftime("%Y-%m-%d %H:%M"), "searches": searches,
+           "broader": broader(kw or brand), "sections": sections, "merged": merged}
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
