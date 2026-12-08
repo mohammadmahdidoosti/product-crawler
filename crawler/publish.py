@@ -666,7 +666,14 @@ def publish(cfg: dict, run: str, limit: int = 3, skus: list[str] | None = None, 
         prate = float(today_rate(cfg)["usd_rate_toman"])
     for rec, row in items:
         data, missing = payload(cfg, rec, row, cats)
-        lp = PL.list_price(cfg, data["name"], data.get("sku", ""), plist) if plist else None
+        lp = PL.list_price(cfg, data["name"], data.get("sku", ""), plist) if plist and not rec.get("_no_price") else None
+        if rec.get("_no_price"):                         # (8 Dec) no price, no stock: the seller's list sets them
+            data["regular_price"] = ""
+            data.pop("sale_price", None)
+            data.pop("stock_status", None)
+            data["meta_data"] = [m for m in data["meta_data"] if m["key"] not in
+                                 ("_caravan_price_usd", "_caravan_price_toman", "_caravan_price_estimated",
+                                  "_caravan_price_check", "_caravan_price_date", "_caravan_usd_rate")]
         if lp:                                           # the supplier's list price, locked (pricelist.py)
             data["regular_price"] = f"{lp['toman'] / prate:.4f}"
             data["meta_data"] = [m for m in data["meta_data"] if m["key"] not in
@@ -703,7 +710,7 @@ def publish(cfg: dict, run: str, limit: int = 3, skus: list[str] | None = None, 
         problems = []
         if not data["categories"]:
             problems.append(f"دسته‌ی وردپرس برای شناسه‌ی {', '.join(missing) or '؟'} پیدا نشد")
-        if not data["regular_price"]:
+        if not data["regular_price"] and not rec.get("_no_price"):
             problems.append("بدون قیمت دلاری")
         doubt = ""
         if str(rec.get("price_check") or "").startswith("suspicious"):

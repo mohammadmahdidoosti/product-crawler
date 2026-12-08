@@ -51,6 +51,12 @@ STATIC = ROOT / "static"
 RUN_NAME = re.compile(r"^[\w\-]{1,60}$", re.UNICODE)
 STEPS = ["queue", "search", "crawl", "filter", "topup", "dedupe", "images", "describe", "prices", "export"]
 
+
+def run_has_no_price(cfg: dict, run: str) -> bool:
+    from crawler.config import run_dir
+    from crawler.pipeline import run_opts
+    return bool(run_opts(run_dir(cfg, run)).get("no_price"))
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 logging.getLogger("urllib3").setLevel(logging.WARNING)
 log = logging.getLogger("app")
@@ -220,6 +226,8 @@ class Job:
             # the model writes at publishing, for the products kept (describe.defer_to_publish)
             step_describe(cfg, run, llm=not cfg.get("describe", {}).get("defer_to_publish", True)
                           or bool(opts.get("describe_now")))
+        elif step == "prices" and run_has_no_price(cfg, run):
+            self.logs.append("این دسته بدون قیمت ساخته می‌شود (run_opts.no_price): کارآگاه قیمت لازم نیست")
         elif step == "prices" and cfg.get("price", {}).get("detective", True) is False and not opts.get("force"):
             # (7 Nov, owner) no price detective: doubtful prices go out marked as doubtful and are fixed
             # from suppliers' feedback and price lists after publishing

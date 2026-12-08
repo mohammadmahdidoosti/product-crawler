@@ -32,6 +32,19 @@ PROGRESS: dict = {"step": "", "done": 0, "total": 0}
 
 
 
+def run_opts(d: Path) -> dict:
+    """(8 Dec) A run's own options (DATA_DIR/runs/<run>/run_opts.json), for a run made from a seller's list of
+    product pages (abzargold): only_listed = only the given pages (no shop list pages followed, nothing from the
+    pool); trust = the categories were placed by hand (no relevance filter, no brand lock, no top-N selection);
+    no_price = the products go without price and stock (the seller's price list sets them later); keep_name =
+    the page's own product name, untouched; no_updates = products already on the site are reported, not updated."""
+    p = Path(d) / "run_opts.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def _release_memory() -> int:
     """Give freed heap back to the system (glibc keeps it otherwise) and return the memory in use now, MB."""
     try:
@@ -441,7 +454,7 @@ def step_crawl(cfg: dict, run: str, use_llm_fallback: bool = False) -> Path:
             pending = nxt
     log.info("crawl done: %d products from %d unique pages (%d shop list pages opened) -> %s",
              stats["ok"], len(memo), stats["lists"], out.name)
-    if not stopped and cfg.get("pool", {}).get("enabled", True):
+    if not stopped and cfg.get("pool", {}).get("enabled", True) and not run_opts(d).get("only_listed"):
         # pages earlier runs read (other models, brands, types) that fit this run's categories,
         # then this run's pages go to the pool for the runs after it
         from .pool import add_to_pool, from_pool, pool_path
@@ -536,7 +549,14 @@ def step_filter(cfg: dict, run: str) -> Path:
                     except Exception as e:
                         log.warning("filter failed for %s: %s (will retry next run)", tid, e)
                         continue
+                trust = run_opts(d).get("trust")
                 for r, v in zip(chunk, verdicts):
+                    if trust:                    # (8 Dec) placed by hand: no relevance check, no brand lock
+                        v = {**v, "relevant": True, "confidence": 1.0, "reason": "دسته را آدم گذاشته (run_opts.trust)"}
+                        r.update({"relevant": True, "relevance_confidence": 1.0, "relevance_reason": v["reason"]})
+                        w_ok.write(r)
+                        kept += 1
+                        continue
                     car = car_part(r.get("name", ""), crumb)
                     if car:
                         v = {**v, "relevant": False, "reason": f"لوازم یدکی خودرو ({car})؛ به کار سایت نمی‌آید"}
@@ -667,9 +687,12 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
         rates = photo_bad_rates(cfg["_data_dir"])
         hosts = merged["url"].astype(str).str.extract(r"https?://(?:www\.)?([^/]+)", expand=False).str.lower()
         merged["photo_bad_rate"] = hosts.map(rates).fillna(0)
-    merged, dropped = select_top(merged, int(sel.get("max_per_category", 24)), int(sel.get("max_per_seller", 3)),
-                                 int(sel.get("max_foreign_per_category", 0)), str(sel.get("foreign_skip_words") or ""),
-                                 float(sel.get("foreign_max_ratio", 0)), _brand_names(cfg, merged))
+    if run_opts(d).get("trust"):                        # (8 Dec) the seller's own list: every page stays
+        dropped = merged.iloc[0:0]
+    else:
+        merged, dropped = select_top(merged, int(sel.get("max_per_category", 24)), int(sel.get("max_per_seller", 3)),
+                                     int(sel.get("max_foreign_per_category", 0)), str(sel.get("foreign_skip_words") or ""),
+                                     float(sel.get("foreign_max_ratio", 0)), _brand_names(cfg, merged))
     write_csv(dropped, d / "05_not_selected.csv")
     log.info("select: best %s per category -> kept %d of %d (rest in 05_not_selected.csv)",
              sel.get("max_per_category", 24), len(merged), n_all)
@@ -1292,7 +1315,10 @@ def export_rows(cfg: dict, run: str) -> list[tuple[dict, dict]]:
         return []
     send = _send_rate(cfg)
     new = keep_published_url(d, new)
-    new = new[new["price_toman"] != ""] if cfg.get("export", {}).get("require_price", True) else new
+    ro = run_opts(d)
+    no_price = bool(ro.get("no_price"))
+    if not no_price:
+        new = new[new["price_toman"] != ""] if cfg.get("export", {}).get("require_price", True) else new
     from .images import public_urls
     imgs = {}
     if (d / "05_images.csv").exists():
@@ -1300,7 +1326,7 @@ def export_rows(cfg: dict, run: str) -> list[tuple[dict, dict]]:
     from .review import apply as apply_review
     recs, imgs = apply_review(d, new.to_dict("records"), imgs)        # decisions taken on the review page
     pc = cfg.get("price", {})
-    if pc.get("category_check", True):
+    if pc.get("category_check", True) and not no_price:
         recs = price_sanity(recs, float(pc.get("check_factor", 8)), float(pc.get("check_min_toman", 150_000)),
                             float(pc.get("check_max_toman", 150_000_000)), peers=price_peers(cfg, d),
                             history=price_history(cfg, d, float(pc.get("check_min_toman", 150_000)),
@@ -1329,19 +1355,23 @@ def export_rows(cfg: dict, run: str) -> list[tuple[dict, dict]]:
         shops = [x.strip() for x in str(r.get("sellers") or r.get("seller_name") or "").split(" | ")] + \
                 [str(r.get("source_domain") or "")]
         base = clean_name(r.get("name_fa") or r["name"], shops)          # no 'قیمت و خرید', '(( اقساط ))', shop names
+        if ro.get("keep_name"):                                        # (8 Dec) the seller's own name, untouched
+            base = str(r.get("listed_name") or r["name"]).strip()
         br = BF.resolve(r, bt)
         if br["status"] == "none":                                      # no brand on file: the name may say it
             fn = BF.from_name(base, bt)
             if fn:
                 br = {**fn, "original": br.get("original", "")}
-        r = {**r, "_brand": br, "_dropped_tax": drops.get(r["url"], set())}
+        r = {**r, "_brand": br, "_dropped_tax": drops.get(r["url"], set()), "_no_price": no_price}
+        if no_price:                                                 # (8 Dec) price and stock come from the list later
+            r.update(price_toman="", price_usd="", price_estimated="", price_check="")
         if r["_dropped_tax"]:                                        # categories taken away by a person / repair
             r["extra_taxonomy_ids"] = " | ".join(t for t in _split_ids(r.get("extra_taxonomy_ids"))
                                                  if t not in r["_dropped_tax"])
         brand = br["display"] if br["status"] == "ok" else (r.get("brand", "") if br["status"] == "missing" else "")
         rows.append((r, {
             "Type": "simple", "SKU": caravan_sku(r["url"]),
-            "Name": BF.name_with_brand(base, br),
+            "Name": base if ro.get("keep_name") else BF.name_with_brand(base, br),
             "Published": cfg.get("export", {}).get("published", 0),
             "Visibility in catalog": "visible",
             "Description": (ds.get("html") or "") + _spec_html(r), "Short description": (METER_NOTE if per_meter(r) else "") + ds.get("short", ""),
@@ -1383,6 +1413,8 @@ def step_export(cfg: dict, run: str) -> list[Path]:
     issues_file(cfg, d)
     out.append(write_csv(pd.DataFrame(rows), d / FILES["woo"]))
     upd = read_csv(d / FILES["updates"]) if (d / FILES["updates"]).exists() else pd.DataFrame()
+    if run_opts(d).get("no_updates") or run_opts(d).get("no_price"):
+        upd = pd.DataFrame()                           # (8 Dec) on the site already: reported, not touched
     if len(upd):
         upd = upd[~upd["site_product_id"].astype(str).str.startswith("name-")]   # name-only export: no IDs to update
     if len(upd):
