@@ -11,6 +11,12 @@ class KeepRows(unittest.TestCase):
         self.assertEqual(_numbers("زانو 90 درجه ۳۲ گیتی"), {"90", "32"})
         self.assertEqual(_numbers("کلکتور 1 1/2×3/4 اینچ"), {"1", "1/2", "3/4"})
 
+    def test_other_brand(self):
+        from crawler.dedupe import _other_brand
+        self.assertTrue(_other_brand("گیتی پسند", "زانو ۹۰ درجه پلی پروپیلن سایز ۳۲ برند آذین لوله"))
+        self.assertFalse(_other_brand("گیتی پسند", "جاحلقه پلیمری اتصالات پرسی سایز 20 برند نیوپایپ"))
+        self.assertFalse(_other_brand("رونیکس", "مینی فرز رونیکس 3111"))          # no 'برند': not judged
+
     def test_other_size_is_new(self):
         site = pd.DataFrame([{"id": 7, "name": "زانو 90 درجه پلی پروپیلن 40 گیتی پسند", "price": 0, "sku": "", "model": ""}])
         row = {"name": "زانو 90 درجه پلی پروپیلن 32 گیتی پسند", "model": "", "url": "u", "taxonomy_id": "1"}

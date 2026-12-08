@@ -369,6 +369,19 @@ def _numbers(name) -> set:
     return set(re.findall(r"\d+(?:[./]\d+)?", str(name or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))))
 
 
+BRAND_ALIASES = [{"گیتی پسند", "گیتی‌پسند", "نیوپایپ", "نیو پایپ", "گیتی کالا", "gitikala", "newpipe"}]
+
+
+def _other_brand(ours: str, site_name: str) -> bool:
+    """(8 Dec) The site product names its brand ('… برند آذین لوله') and it is not ours (nor an alias of ours)."""
+    ours = str(ours or "").strip()
+    n = str(site_name or "")
+    if not ours or "برند" not in n:
+        return False
+    names = next((g for g in BRAND_ALIASES if ours in g), {ours})
+    return not any(x in n for x in names)
+
+
 def _nums_fit(a, b) -> bool:
     x, y = _numbers(a), _numbers(b)
     return x <= y or y <= x
@@ -385,7 +398,8 @@ def split_against_site(merged: pd.DataFrame, site: pd.DataFrame | None,
     new, upd, rev = [], [], []
     for r in merged.to_dict("records"):
         i, score, how = idx.match(r)
-        if i is not None and same_numbers and how == "name" and not _nums_fit(r.get("name"), idx.site.iloc[i]["name"]):
+        if i is not None and same_numbers and how == "name" and (
+                not _nums_fit(r.get("name"), idx.site.iloc[i]["name"]) or _other_brand(r.get("brand"), idx.site.iloc[i]["name"])):
             i, score, how = None, 0.0, ""
         if i is not None:
             s = idx.site.iloc[i]
