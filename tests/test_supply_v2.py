@@ -61,7 +61,8 @@ class SupplyV2(unittest.TestCase):
 
     def test_directories_contact_blocks_and_name_only(self):
         page_it = ('<ul><li>ابزار آلات صادقی - فروش دریل همزن و فرز<br>تلفن: 021-66112233</li>'
-                   '<li>ابزار نوین - فروش دریل همزن<br>تلفن: 021-66445566</li></ul>')
+                   '<li>ابزار نوین - فروش دریل همزن<br>تلفن: 021-66445566</li>'
+                   '<li>فروش دستگاه وایرکات<br>تلفن: 0939-1112233</li></ul>')
         page_bt = '<script type="application/ld+json">{"@type": "LocalBusiness", "name": "فروشگاه ابزار وصال", "x": 1}</script>'
         def serper(f, kind, q, num=10):
             if kind == "search" and "iran-tejarat" in q:
@@ -77,6 +78,7 @@ class SupplyV2(unittest.TestCase):
         phones = {p for r in out["rows"] for p in r["phones"]}
         self.assertTrue({"02166112233", "02166445566", "09121234567"} <= phones)
         self.assertTrue(all(r["source"] == "dirs" for r in out["rows"]))
+        self.assertNotIn("09391112233", phones)                # another trade's ad on the same page
 
     def test_merge_joins_sources_by_phone(self):
         a = SS.row("ابزار رضوان", "maps", phones=["02155551234"], score=2)

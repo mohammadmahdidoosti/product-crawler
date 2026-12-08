@@ -427,7 +427,8 @@ def _place_row(p: dict, why: str) -> dict | None:
         return None
     # Maps writes Tehran lines with spaces ("021 5555 1234"), which the strict reader misses
     return row(p.get("title", ""), "maps", kind=kind_of(t, p.get("website", "")), phones=loose_phones(p.get("phoneNumber", "")),
-               site=_host(p.get("website", "")), city=p.get("address", "") or why, evidence=p.get("category", ""),
+               site="" if "google." in _host(p.get("website", "")) else _host(p.get("website", "")),
+               city=p.get("address", "") or why, evidence=p.get("category", ""),
                url=p.get("website", "") or (f"https://maps.google.com/?cid={p['cid']}" if p.get("cid") else ""),
                score=2 if p.get("phoneNumber") else 0)
 
@@ -510,9 +511,10 @@ def directories(cfg: dict, f, kw: str) -> dict:
             read += 1
             blocks = contact_blocks(page)
             for b in blocks:
-                if not mentions(b["text"], kw) and not mentions(title, kw):
+                if not mentions(b["text"], kw):                # a directory page mixes other trades' ads
                     continue
-                rows.append(row(b["name"] or title, "dirs", kind=kind_of(b["text"], ""), phones=b["phones"],
+                nm = b["name"] if b["name"] and not re.fullmatch(r"[\d\s:،,.\-]+|.*(بازدید|تاریخ).*", b["name"]) else title
+                rows.append(row(nm, "dirs", kind=kind_of(b["text"], ""), phones=b["phones"],
                                 emails=b["emails"], site=(b["sites"] or [""])[0], evidence=f"{h}: {b['text'][:140]}",
                                 url=url, score=2))
             if not blocks:                                  # names only (behtarino lists): ld+json or titles
