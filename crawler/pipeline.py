@@ -646,6 +646,11 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
         no_category(cfg, d, run, df, crawled, on_site)
     except Exception as e:                               # noqa: BLE001
         log.warning("no-category list not written: %s", e)
+    if run_opts(d).get("trust") and len(df) and (d / FILES["hits"]).exists():
+        # (8 Dec) the hand-placed category stays the main one; the others found for the page are extra
+        placed = {(h["url"], h["taxonomy_id"]) for h in read_csv(d / FILES["hits"]).to_dict("records")}
+        df = df.copy()
+        df["relevance_confidence"] = [2.0 if (u, t) in placed else 1.0 for u, t in zip(df["url"], df["taxonomy_id"])]
     df = one_category_per_product(df)
     merged = merge_crawl(df, float(dd.get("crawl_name_threshold", 0.9)), trusted=cfg.get("trusted_price_shops") or [])
     merged = drop_price_outliers(merged, float(cfg.get("price", {}).get("outlier_factor", 6)))
@@ -676,7 +681,7 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
     if len(merged):                                      # a crawl that found nothing has no columns
         merged["brand"] = [clean_brand(b, n) for b, n in zip(merged.get("brand", ""), merged["name"])]
     need = merged.iloc[0:0]
-    if cfg.get("price", {}).get("estimate_missing", True) and len(merged):
+    if cfg.get("price", {}).get("estimate_missing", True) and len(merged) and not run_opts(d).get("no_price"):
         from .pricing import estimate
         merged, need = estimate(cfg, merged, crawled, _fetchers(cfg)["iran"])
     (d / "05_needs_price.csv").unlink(missing_ok=True)   # no separate list: counted in 05_low_categories.csv
