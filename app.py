@@ -1158,7 +1158,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(json.loads(f_.read_text(encoding="utf-8")) if f_.exists()
                                       else {"kw": SS.label(kw, brand), "none": True})
                 src = [x for x in (q.get("src") or "").split(",") if x] or None
-                return self._json(SS.find(build_cfg(), kw, src, brand=brand, place=q.get("place", "1") != "0"))
+                return self._json(SS.find(build_cfg(), kw, src, brand=brand, place=q.get("place", "1") != "0",
+                                          city=(q.get("city") or "").strip()))
             if parts == ["api", "supply", "bookmarklet"]:
                 from crawler import supply_sources as SS
                 return self._json({"js": SS.BOOKMARKLET})

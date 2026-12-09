@@ -526,7 +526,7 @@ td select,td input{padding:3px 6px;font-size:12.5px}
   <section class="page" id="page-sellers">
     <div class="card" style="margin-bottom:14px">
       <h3 style="margin:0 0 4px">تأمین‌کننده‌یاب (کالا و برند)</h3>
-      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا، یا برند، یا هر دو را بدهید (مثلاً: «دریل همزن» + «رونیکس»). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس و روی نقشه جمع می‌شوند: گوگل و نقشه، نقشه‌ی بازارهای همان صنف در تهران (حسن‌آباد، لاله‌زار، شادآباد…)، فروشگاه‌هایی که در کراول خودمان این کالا/برند را دارند، فهرست‌های مشاغل (ایران تجارت، بهترینو، لیسته)، غرفه‌های باسلام (از گوگل)، انجمن‌ها، کانال‌های تلگرام/ایتا/بله/روبیکا؛ با برند: نمایندگی‌ها، واردکننده‌ها، پخش عمده و لیست قیمت برند، و نمایندگی‌های برند در بازارهای صنف. هر جستجو حدود ۳۰ تا ۵۰ جستجوی گوگل (۳ تا ۵ سنت) و ۵ تا ۱۰ دقیقه.</p>
+      <p style="margin:0 0 8px;color:var(--muted,#777);font-size:13px">اسم کالا، یا برند، یا هر دو را بدهید (مثلاً: «دریل همزن» + «رونیکس»). هر منبع جدا گشته می‌شود و همه در یک فهرست تماس و روی نقشه جمع می‌شوند: گوگل و نقشه، نقشه‌ی بازارهای همان صنف در تهران (حسن‌آباد، لاله‌زار، شادآباد…)، فروشگاه‌هایی که در کراول خودمان این کالا/برند را دارند، فهرست‌های مشاغل (ایران تجارت، بهترینو، لیسته)، غرفه‌های باسلام و فروشنده‌های دیجی‌کالا (از گوگل)، فروشگاه‌های دیوار در شهری که انتخاب می‌کنید، انجمن‌ها، کانال‌های تلگرام/ایتا/بله/روبیکا؛ با برند: نمایندگی‌ها، واردکننده‌ها، پخش عمده و لیست قیمت برند، و نمایندگی‌های برند در بازارهای صنف. هر جستجو حدود ۳۰ تا ۵۰ جستجوی گوگل (۳ تا ۵ سنت) و ۵ تا ۱۰ دقیقه.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <input id="ssKw" placeholder="اسم کالا (مثلاً: دریل همزن)" style="flex:0 0 200px">
         <input id="ssBrand" placeholder="برند (اختیاری، مثلاً: رونیکس)" style="flex:0 0 170px">
@@ -534,7 +534,9 @@ td select,td input{padding:3px 6px;font-size:12.5px}
         <label><input type="checkbox" class="ssSrc" value="maps" checked> نقشه‌ی بازارها</label>
         <label><input type="checkbox" class="ssSrc" value="pool" checked> کراول خودمان</label>
         <label><input type="checkbox" class="ssSrc" value="dirs" checked> فهرست مشاغل</label>
-        <label><input type="checkbox" class="ssSrc" value="markets" checked> باسلام</label>
+        <label><input type="checkbox" class="ssSrc" value="markets" checked> باسلام و دیجی‌کالا</label>
+        <label><input type="checkbox" class="ssSrc" value="divar" checked> فروشگاه‌های دیوار</label>
+        <select id="ssCity" title="شهر فروشگاه‌های دیوار"><option value="تهران">تهران</option><option value="شهرستان‌ها">شهرستان‌ها (همه‌ی شهرهای بزرگ جز تهران)</option><option value="کرج">کرج</option><option value="اصفهان">اصفهان</option><option value="مشهد">مشهد</option><option value="شیراز">شیراز</option><option value="تبریز">تبریز</option><option value="اهواز">اهواز</option><option value="قم">قم</option><option value="اراک">اراک</option><option value="رشت">رشت</option><option value="کرمانشاه">کرمانشاه</option><option value="یزد">یزد</option><option value="کرمان">کرمان</option><option value="همدان">همدان</option><option value="ارومیه">ارومیه</option><option value="قزوین">قزوین</option><option value="ساری">ساری</option><option value="زنجان">زنجان</option><option value="بندرعباس">بندرعباس</option><option value="سمنان">سمنان</option></select>
         <label><input type="checkbox" class="ssSrc" value="assoc" checked> انجمن‌ها</label>
         <label><input type="checkbox" class="ssSrc" value="channels" checked> کانال‌ها</label>
         <label><input type="checkbox" id="ssPlace" checked> جای هر کدام روی نقشه</label>
@@ -1360,10 +1362,10 @@ function supRender(){
 // (8 Dec) the brand finder is now part of the one supplier finder below (brand box)
 
 // ---------------- suppliers of a product (crawler/supply_sources.py)
-const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', basalam:'باسلام'};
-const SS_COL = {maps:'#2563eb', google:'#64748b', pool:'#16a34a', dirs:'#d97706', brand:'#dc2626', basalam:'#db2777', assoc:'#7c3aed', telegram:'#0ea5e9', eitaa:'#0ea5e9', bale:'#0ea5e9', rubika:'#0ea5e9', iranfair:'#a16207', import:'#a16207'};
+const SS_SRC = {google:'گوگل', maps:'نقشه گوگل', assoc:'انجمن', telegram:'تلگرام', eitaa:'ایتا', bale:'بله', rubika:'روبیکا', iranfair:'نمایشگاه', import:'از مرورگر', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', basalam:'باسلام', digikala:'دیجی‌کالا', divar:'دیوار'};
+const SS_COL = {maps:'#2563eb', google:'#64748b', pool:'#16a34a', dirs:'#d97706', brand:'#dc2626', basalam:'#db2777', assoc:'#7c3aed', telegram:'#0ea5e9', eitaa:'#0ea5e9', bale:'#0ea5e9', rubika:'#0ea5e9', iranfair:'#a16207', import:'#a16207', digikala:'#ef4444', divar:'#a3001b'};
 let SS_MAP = null, SS_LAYER = null, SS_CIRCLE = null, SS_OFF = new Set();
-const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', maps:'نقشه‌ی بازارها', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', markets:'باسلام', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
+const SS_SEC = {merged:'همه (یکی‌شده)', google:'گوگل و نقشه', maps:'نقشه‌ی بازارها', pool:'کراول خودمان', dirs:'فهرست مشاغل', brand:'نمایندگی برند', markets:'باسلام و دیجی‌کالا', divar:'دیوار', assoc:'انجمن‌ها', channels:'کانال‌ها', imports:'از مرورگر'};
 let SS_LAST = null, SS_TAB = 'merged';
 function ssIn(x){                                   // (8 Dec) the source and area filters
   const srcs = x.sources || [x.source];
@@ -1425,7 +1427,7 @@ function ssRender(){
     rows.map((x,i)=>`<tr><td>${esc(x.name)}${x.city?`<div style="font-size:11.5px;color:var(--muted,#777)">${esc(x.city)}</div>`:''}</td>
       <td style="font-size:12px">${SP_KIND[x.kind]||esc(x.kind||'')}</td>
       <td class="ltr">${(x.phones||[]).map(p=>`<a href="tel:${esc(p)}">${esc(p)}</a>`).join('<br>')}${(x.emails||[]).map(e=>`<div style="font-size:11.5px">${esc(e)}</div>`).join('')}</td>
-      <td class="ltr" style="font-size:12px">${x.site?`<a href="https://${esc(x.site)}" target="_blank" rel="noopener">${esc(x.site)}</a><br>`:''}${x.channel?(x.channel.startsWith('http')?`<a href="${esc(x.channel)}" target="_blank" rel="noopener">${esc(x.channel.replace('https://',''))}</a>`:esc(x.channel)):''}</td>
+      <td class="ltr" style="font-size:12px">${x.site?`<a href="https://${esc(x.site)}" target="_blank" rel="noopener">${esc(x.site)}</a><br>`:''}${x.channel?(x.channel.startsWith('http')?`<a href="${esc(x.channel)}" target="_blank" rel="noopener">${esc(x.channel.replace('https://',''))}</a>`:esc(x.channel)):''}${!x.site&&!x.channel&&/^https:\/\/(www\.)?(divar\.ir|basalam\.com|digikala\.com)\//.test(x.url||'')?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.url.replace(/^https:\/\/(www\.)?/,'').slice(0,40))}</a>`:''}</td>
       <td style="font-size:12px">${(x.sources||[x.source]).map(s=>SS_SRC[s]||esc(s)).join('، ')}</td>
       <td style="font-size:12px;max-width:320px">${esc(x.evidence||'')}</td>
       ${merged?`<td style="white-space:nowrap">${['good','ok','no'].map(v=>`<button class="btn ${x.verdict===v?'':'ghost'}" style="padding:2px 8px;font-size:12px" onclick="ssNote(${(SS_LAST.merged||[]).indexOf(x)},'${v}')">${SP_V[v]}</button>`).join(' ')}</td>`:''}</tr>`).join('')
@@ -1436,7 +1438,7 @@ async function ssFind(cached){
   if(!kw && !brand){ toast('اسم کالا یا برند را بنویسید', true); return; }
   const src = [...document.querySelectorAll('.ssSrc:checked')].map(x=>x.value).concat(brand?['brand']:[]).join(',');
   $('#ssMsg').textContent = cached ? '' : 'در حال جستجو… (۵ تا ۱۰ دقیقه؛ صفحه را باز بگذارید)';
-  try{ SS_LAST = await api(`/api/supply?kw=${encodeURIComponent(kw)}&brand=${encodeURIComponent(brand)}&src=${encodeURIComponent(src)}&place=${$('#ssPlace').checked?1:0}` + (cached?'&cached=1':'')); }
+  try{ SS_LAST = await api(`/api/supply?kw=${encodeURIComponent(kw)}&brand=${encodeURIComponent(brand)}&src=${encodeURIComponent(src)}&place=${$('#ssPlace').checked?1:0}&city=${encodeURIComponent($('#ssCity').value)}` + (cached?'&cached=1':'')); }
   catch(e){ $('#ssMsg').textContent = 'خطا: '+e.message; return; }
   if(SS_LAST.none){ $('#ssMsg').textContent = 'برای این کالا هنوز جستجویی نشده'; $('#ssTable').innerHTML=''; $('#ssTabs').innerHTML=''; return; }
   $('#ssMsg').innerHTML = `<b>${fa((SS_LAST.merged||[]).length)}</b> تأمین‌کننده` + (cached?'':`، با ${fa(SS_LAST.searches||0)} جستجو`) + ` — ${esc(SS_LAST.at||'')}`;

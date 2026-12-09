@@ -48,7 +48,8 @@ LABEL = re.compile(r"^(نام\s*شرکت|نام|شرکت|مدیر\s*عامل|ت�
 CHANNEL_APPS = {"t.me": "تلگرام", "eitaa.com": "ایتا", "ble.ir": "بله", "rubika.ir": "روبیکا"}
 SOURCE_FA = {"google": "گوگل", "maps": "نقشه گوگل", "assoc": "انجمن", "telegram": "تلگرام", "eitaa": "ایتا",
              "bale": "بله", "rubika": "روبیکا", "iranfair": "نمایشگاه بین‌المللی", "import": "از مرورگر",
-             "pool": "کراول خودمان", "dirs": "فهرست مشاغل", "brand": "نمایندگی برند", "basalam": "باسلام"}
+             "pool": "کراول خودمان", "dirs": "فهرست مشاغل", "brand": "نمایندگی برند", "basalam": "باسلام",
+             "digikala": "دیجی‌کالا", "divar": "دیوار"}
 
 
 def out_path(cfg: dict, kw: str) -> Path:
@@ -585,7 +586,28 @@ def markets(cfg: dict, f, kw: str) -> dict:
         b = BOOTH.search(t)
         rows.append(row((b.group(1).strip() if b else slug), "basalam", kind="shop", site="",
                         evidence=f"غرفه‌ی باسلام: {o.get('title', '')[:80]}", url=f"https://basalam.com/{slug}", score=1))
+    # (9 Dec) Digikala's seller pages that Google knows for the word (its API is closed to us): name + link only
+    j = _serper(f, "search", f"site:digikala.com/seller {kw}")
+    n += 1
+    for o in (j.get("organic") or [])[:10]:
+        m = re.search(r"digikala\.com/seller/([^/?#]+)", o.get("link", ""))
+        if not m or m.group(1) in seen:
+            continue
+        seen.add(m.group(1))
+        nm = re.split(r"\s*[|\-–]\s*", o.get("title", ""))[0].replace("فروشگاه اینترنتی", "").strip() or m.group(1)
+        rows.append(row(nm, "digikala", kind="shop", evidence=f"فروشنده‌ی دیجی‌کالا: {o.get('title', '')[:80]}",
+                        url=f"https://www.digikala.com/seller/{m.group(1)}/", score=1))
     return {"rows": rows, "searches": n}
+
+
+# ---------------------------------------------------------------- 10. (9 Dec) Divar shops, by city
+def divar(cfg: dict, f, kw: str, city: str = "") -> dict:
+    from . import divar_shops as DV
+    res = DV.search(kw, city, mentions=lambda t: mentions(t, kw))
+    rows = [row(r["name"], "divar", kind="shop", city=r["city"], evidence=r["evidence"], url=r["url"],
+                score=1 + min(r["n"], 5)) for r in res["rows"]]
+    return {"rows": rows, "searches": 0, "city": city or "تهران", "requests": res.get("requests", 0),
+            **({"note": res["note"]} if res.get("note") else {})}
 
 
 # ---------------------------------------------------------------- place on the map: Maps by name for those without
@@ -598,7 +620,8 @@ def locate(cfg: dict, f, groups: list[dict], limit: int = 15) -> int:
             break
         if g.get("lat") or g.get("app") or len(g.get("name", "")) < 3 or re.search(r"خرید|قیمت|مشخصات|لیست|انواع|\|", g["name"]):
             continue
-        j = _serper(f, "places", f"{g['name']} تهران")
+        where = g.get("city") if g.get("source") == "divar" and g.get("city") else "تهران"
+        j = _serper(f, "places", f"{g['name']} {where}")
         n += 1
         a = norm_text(g["name"])
         for p in (j.get("places") or [])[:2]:
@@ -667,7 +690,8 @@ def label(kw: str, brand: str = "") -> str:
     return " ".join(x for x in (kw.strip(), brand.strip()) if x)
 
 
-def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", place: bool = True) -> dict:
+def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", place: bool = True,
+         city: str = "") -> dict:
     """Run the chosen sources for a product (and/or a brand); keep earlier sections that were not run again, and the
     imports. (8 Dec) One finder: with a brand, the brand finder's candidates and the brand's representatives in the
     trade's bazaars come in too; every source looks for «product brand». place: those without a place on the map
@@ -685,6 +709,8 @@ def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", pl
         res = SOURCES[name](cfg, f, q)
         searches += res.get("searches", 0)
         sections[name] = {**res, "at": time.strftime("%Y-%m-%d %H:%M")}
+    if which is None or "divar" in which:             # (9 Dec) Divar shops of the chosen city / the other cities
+        sections["divar"] = {**divar(cfg, f, q, city), "at": time.strftime("%Y-%m-%d %H:%M")}
     if brand and (which is None or "brand" in which):
         r1, r2 = brand_rows(cfg, brand, kw), brand_maps(cfg, f, brand, kw)
         searches += r1["searches"] + r2["searches"]
