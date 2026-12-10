@@ -21,7 +21,10 @@ API = "https://api.divar.ir"
 BOT = "CaravanSanatBot"
 H = {"User-Agent": "CaravanSanatBot/0.1 (+https://caravansanat.com)", "Content-Type": "application/json",
      "Origin": "https://divar.ir", "Referer": "https://divar.ir/"}
-CATS = ["tools-materials-equipment", "toolbox", "industrial-machinery"]   # 'wholesale' is not a search category
+# (10 Dec, owner) not the parent «tools-materials-equipment»: it holds building materials too, where «رونیکس» is a
+# security-door model («درب ضدسرقت رونیکس» brought فروشگاه دربینو). 'wholesale' is not a search category.
+CATS = ["toolbox", "industrial-machinery"]
+NOT_TOOLS = re.compile(r"درب|در\s*ضد\s*سرقت|چهارچوب|چارچوب|پنجره|کابینت|کاشی|سرامیک|شیرآلات|مبل|فرش")
 # the city list of the select box; «شهرستان‌ها» = all of these but Tehran
 CITIES = ["تهران", "کرج", "اصفهان", "مشهد", "شیراز", "تبریز", "اهواز", "قم", "اراک", "رشت", "کرمانشاه", "یزد",
           "کرمان", "همدان", "ارومیه", "قزوین", "ساری", "زنجان", "بندرعباس", "سمنان"]
@@ -118,7 +121,8 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                     n += 1
                     for w in r.get("list_widgets") or []:
                         d = w.get("data") or {}
-                        if "فروشگاه" in (d.get("red_text") or "") and d.get("token") and has(d.get("title") or ""):
+                        t_ = d.get("title") or ""
+                        if "فروشگاه" in (d.get("red_text") or "") and d.get("token") and has(t_) and not NOT_TOOLS.search(t_):
                             toks.setdefault(d["token"], d.get("title") or "")
                     pag = (r.get("pagination") or {}).get("data")
                     if not pag:

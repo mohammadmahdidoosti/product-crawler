@@ -42,3 +42,20 @@ def test_divar_source_rows(monkeypatch):
         {"name": "ابزار پارسه", "city": "شیراز", "n": 3, "url": "https://divar.ir/pro/abc", "evidence": "3 آگهی"}]})
     out = SS.divar({}, None, "رونیکس", "شیراز")
     assert out["city"] == "شیراز" and out["rows"][0]["source"] == "divar" and out["rows"][0]["phones"] == []
+
+
+def test_door_ads_are_not_tools(monkeypatch):
+    monkeypatch.setattr(DV, "robots_ok", lambda: True)
+    monkeypatch.setattr(DV, "_city_ids", {"تهران": "1"})
+    seen = []
+
+    def fake(method, url, body=None):
+        seen.append(url)
+        if url.endswith("/search"):
+            assert body["search_data"]["form_data"]["data"]["category"]["str"]["value"] != "tools-materials-equipment"
+            return {"list_widgets": [{"data": {"token": "d1", "title": "درب ضدسرقت رونیکس درب ضدسرقت امان",
+                                               "red_text": "فروشگاه"}}]}
+        return {}
+    monkeypatch.setattr(DV, "_req", fake)
+    assert DV.search("رونیکس", "تهران")["rows"] == []
+    assert not any("/posts-v2/" in u for u in seen)

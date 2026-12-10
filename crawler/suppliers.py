@@ -154,6 +154,7 @@ def find(cfg: dict, brand: str, aliases: list[str] | None = None, context: str =
         old["phones"] = list(dict.fromkeys(old["phones"] + c.get("phones", [])))
         old["sources"] = list(dict.fromkeys(old["sources"] + [c["source"]]))
         old["topic"] = max(old.get("topic", 0), c.get("topic", 0))   # one on-topic page is enough
+        old["named"] = old.get("named", True) or c.get("named", True)
         for f_ in ("address", "rating", "items", "price_vs_median"):
             if not old.get(f_) and c.get(f_):
                 old[f_] = c[f_]
@@ -178,7 +179,10 @@ def find(cfg: dict, brand: str, aliases: list[str] | None = None, context: str =
                      "address": p.get("address", ""), "rating": p.get("rating", ""),
                      "kind": kind_of(f"{p.get('title', '')} {p.get('category', '')}", p.get("website", "")),
                      "source": "نقشه گوگل", "snippet": p.get("category", ""),
-                     "topic": on_topic(f"{p.get('title', '')} {p.get('category', '')}")})
+                     "topic": on_topic(f"{p.get('title', '')} {p.get('category', '')}"),
+                     # (10 Dec, owner) Maps answers «نمایندگی رونیکس» with any tool shop nearby (تکنو ابزار, with
+                     # another shop's site): a place counts only if its name/site names the brand or another source has it
+                     "named": names_brand(f"{p.get('title', '')} {p.get('category', '')}", p.get("website", ""), names)})
             continue
         for o in j.get("organic") or []:
             url, text = o.get("link", ""), f"{o.get('title', '')} {o.get('snippet', '')}"
@@ -191,6 +195,8 @@ def find(cfg: dict, brand: str, aliases: list[str] | None = None, context: str =
                  "topic": on_topic(text)})
     for c in from_pool(cfg, brand, names):
         add(c)
+    for k in [k for k, c in found.items() if not c.get("named", True)]:
+        del found[k]
     notes = notes_for(cfg, brand)
     for k, c in found.items():
         n = notes.get(k)

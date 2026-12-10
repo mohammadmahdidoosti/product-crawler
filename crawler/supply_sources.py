@@ -559,7 +559,8 @@ def brand_maps(cfg: dict, f, brand: str, kw: str = "") -> dict:
         n += 1
         for p in j.get("places") or []:
             r_ = _place_row(p, q)
-            if r_:
+            # (10 Dec) only places whose name or site names the brand: Maps fills «نمایندگی X» with any shop nearby
+            if r_ and mentions(f"{p.get('title', '')} {p.get('website', '')}", brand):
                 rows.append({**r_, "source": "brand"})
     return {"rows": rows, "searches": n}
 
@@ -709,7 +710,7 @@ def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", pl
         res = SOURCES[name](cfg, f, q)
         searches += res.get("searches", 0)
         sections[name] = {**res, "at": time.strftime("%Y-%m-%d %H:%M")}
-    if which is None or "divar" in which:             # (9 Dec) Divar shops of the chosen city / the other cities
+    if which and "divar" in which:                    # (9 Dec) Divar shops of the chosen city / the other cities
         sections["divar"] = {**divar(cfg, f, q, city), "at": time.strftime("%Y-%m-%d %H:%M")}
     if brand and (which is None or "brand" in which):
         r1, r2 = brand_rows(cfg, brand, kw), brand_maps(cfg, f, brand, kw)
