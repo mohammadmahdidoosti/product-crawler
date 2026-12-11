@@ -1,5 +1,11 @@
 from crawler import divar_shops as DV
 from crawler import supply_sources as SS
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(DV, "OWNER_CACHE", str(tmp_path / "owners.json"))
 
 
 def test_cities_for():
@@ -59,3 +65,33 @@ def test_door_ads_are_not_tools(monkeypatch):
     monkeypatch.setattr(DV, "_req", fake)
     assert DV.search("رونیکس", "تهران")["rows"] == []
     assert not any("/posts-v2/" in u for u in seen)
+
+
+def test_all_pages_and_cache(monkeypatch):
+    """(11 Dec) every list page is read, not 2; a second search asks only the list, not the ad pages again."""
+    monkeypatch.setattr(DV, "robots_ok", lambda: True)
+    monkeypatch.setattr(DV, "_city_ids", {"تهران": "1"})
+    monkeypatch.setattr(DV, "CATS", ["toolbox"])
+    calls = []
+
+    def fake(method, url, body=None):
+        calls.append(url)
+        if url.endswith("/search"):
+            pag = (body.get("pagination_data") or {}).get("p", 0)
+            nxt = {"pagination": {"data": {"p": pag + 1}}} if pag < 4 else {}
+            return {"list_widgets": [{"data": {"token": f"t{pag}", "title": "دریل رونیکس", "red_text": "فروشگاه"}}], **nxt}
+        if "/posts-v2/web/" in url:
+            tok = url.rsplit("/", 1)[1]
+            return {"hashed_post_owner_user_id": ("aaaaaaaaaaaaaaaa" if tok in ("t0", "t1") else "bbbbbbbbbbbbbbbb"),
+                    "s": "BUSINESS_SECTION"}
+        if "business-data" in url:
+            return {"brand_token": url.split("/")[-2], "title": "ابزار"}
+        return {}
+    monkeypatch.setattr(DV, "_req", fake)
+    res = DV.search("رونیکس", "تهران")
+    assert sum(1 for c in calls if c.endswith("/search")) == 5
+    assert sorted(r["n"] for r in res["rows"]) == [2, 3] and res["ads"] == 5
+    calls.clear()
+    res2 = DV.search("رونیکس", "تهران")
+    assert not any("/posts-v2/" in c or "business-data" in c for c in calls)
+    assert [r["url"] for r in res2["rows"]] == [r["url"] for r in res["rows"]]

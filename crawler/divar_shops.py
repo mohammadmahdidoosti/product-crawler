@@ -29,7 +29,11 @@ NOT_TOOLS = re.compile(r"درب|در\s*ضد\s*سرقت|چهارچوب|چارچو
 CITIES = ["تهران", "کرج", "اصفهان", "مشهد", "شیراز", "تبریز", "اهواز", "قم", "اراک", "رشت", "کرمانشاه", "یزد",
           "کرمان", "همدان", "ارومیه", "قزوین", "ساری", "زنجان", "بندرعباس", "سمنان"]
 OUTSIDE = "شهرستان‌ها"
-GAP, MAX_DETAIL, PAGES = 1.5, 60, 2
+# (11 Dec, owner) the 9 Dec limits (2 list pages, 60 ad pages) saw ~50 of Tehran's 500+ «رونیکس» ads and 6 shops,
+# where the site itself lists 186 shop ads. Now every list page (up to PAGES) and up to MAX_DETAIL ad pages, and
+# what an ad page told (its owner, the shop page) is kept in OWNER_CACHE, so a search again asks only for new ads.
+GAP, MAX_DETAIL, PAGES = 1.5, 400, 30
+OWNER_CACHE = "/data/suppliers/divar_owners.json"
 
 _s = requests.Session()
 _s.headers.update(H)
@@ -101,13 +105,33 @@ def _body(slug: str, cid: str, q: str, pag=None) -> dict:
     return b
 
 
+def _load_cache() -> dict:
+    try:
+        with open(OWNER_CACHE, encoding="utf-8") as fh:
+            c = json.load(fh)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_cache(c: dict) -> None:
+    try:
+        import os
+        os.makedirs(os.path.dirname(OWNER_CACHE), exist_ok=True)
+        with open(OWNER_CACHE + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(c, fh, ensure_ascii=False)
+        os.replace(OWNER_CACHE + ".tmp", OWNER_CACHE)
+    except OSError as e:
+        log.warning("divar owner cache not saved: %s", e)
+
+
 def search(q: str, city: str = "", mentions=None) -> dict:
     """Shop ads (red_text «فروشگاه») whose title names q, grouped by the ad owner; returns rows for supply_sources."""
     words = [w for w in _norm(q).split() if w] or [_norm(q)]
     has = mentions or (lambda t: all(w in _norm(t) for w in words[:2]))
     if not robots_ok():
         return {"rows": [], "searches": 0, "note": "robots.txt دیوار اجازه نداد"}
-    ids, n, shops, detail = city_ids(), 0, {}, 0
+    ids, n, shops, detail, skipped, cache = city_ids(), 0, {}, 0, 0, _load_cache()
     try:
         for city_name in cities_for(city):
             cid = ids.get(_norm(city_name))
@@ -128,18 +152,28 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                     if not pag:
                         break
             for tok, title in toks.items():
-                if detail >= MAX_DETAIL:
-                    break
-                d = _req("GET", f"{API}/v8/posts-v2/web/{tok}")
-                detail += 1
-                if not d:
-                    continue
-                J = json.dumps(d, ensure_ascii=False)
-                owner = (re.search(r'"hashed_post_owner_user_id": ?"([0-9a-f]{16})', J) or [None, "t" + tok])[1]
+                hit = cache.get("t", {}).get(tok)
+                if not hit:
+                    if detail >= MAX_DETAIL:
+                        skipped += 1
+                        continue
+                    d = _req("GET", f"{API}/v8/posts-v2/web/{tok}")
+                    detail += 1
+                    if not d:
+                        continue
+                    J = json.dumps(d, ensure_ascii=False)
+                    owner = (re.search(r'"hashed_post_owner_user_id": ?"([0-9a-f]{16})', J) or [None, "t" + tok])[1]
+                    hit = {"o": owner, "biz": "BUSINESS_SECTION" in J}
+                    cache.setdefault("t", {})[tok] = hit
+                owner = hit["o"]
                 sh = shops.setdefault(owner, {"city": city_name, "n": 0, "titles": [], "pro": "", "name": "", "tok": tok})
                 sh["n"] += 1
                 sh["titles"].append(title)
-                if not sh["pro"] and "BUSINESS_SECTION" in J:
+                known = cache.setdefault("o", {}).get(owner)
+                if known:
+                    sh["pro"], sh["name"] = known.get("pro", ""), known.get("name", "")
+                elif hit.get("biz") and not sh.get("asked") and detail < MAX_DETAIL:
+                    sh["asked"] = True
                     b = json.dumps(_req("POST", f"{API}/v8/premium-user/post-page/business-data/{tok}/lazy", {}) or {},
                                    ensure_ascii=False)
                     detail += 1
@@ -147,11 +181,16 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                     if bt:
                         sh["pro"] = "https://divar.ir/pro/" + bt.group(1)
                         sh["name"] = (re.search(r'"title": ?"([^"]{2,80})"', b) or [None, ""])[1]
+                        cache["o"][owner] = {"pro": sh["pro"], "name": sh["name"]}
     except Refused as e:
         log.warning("divar stopped: %s", e)
+    _save_cache(cache)
     rows = []
     for sh in sorted(shops.values(), key=lambda x: -x["n"]):
         rows.append({"name": (sh["name"] or sh["titles"][0])[:90], "city": sh["city"], "n": sh["n"],
                      "url": sh["pro"] or f"https://divar.ir/v/{sh['tok']}",
                      "evidence": f"{sh['n']} آگهی در دیوار ({sh['city']}): " + " | ".join(sh["titles"][:2])})
-    return {"rows": rows, "searches": 0, "requests": n + detail}
+    out = {"rows": rows, "searches": 0, "requests": n + detail, "ads": sum(sh["n"] for sh in shops.values())}
+    if skipped:
+        out["note"] = f"{skipped} آگهی فروشگاهی دیگر به سقف این بار نرسید؛ دوباره بزنید تا بقیه هم بیاید"
+    return out
