@@ -125,6 +125,30 @@ def _save_cache(c: dict) -> None:
         log.warning("divar owner cache not saved: %s", e)
 
 
+ADDR = re.compile(r"(?:آدرس|نشانی)(?:\s*(?:فروشگاه|مغازه|دفتر|انبار|ما))?\s*[:：]\s*([^\n]{8,180})")
+
+
+def _place(d: dict) -> dict:
+    """(12 Dec, owner) where the shop is, from the ad page already fetched: the map pin (exact or approximate),
+    the area line («تهران، شوش، خ اسماعیل زاده») and an «آدرس: …» line of the shop's own text. No phone."""
+    out: dict = {}
+    J = json.dumps(d, ensure_ascii=False)
+    m = re.search(r'"(exact|approximate)_data": ?\{"point": ?\{"latitude": ?([0-9.]+), ?"longitude": ?([0-9.]+)', J)
+    if m:
+        out.update(lat=round(float(m.group(2)), 6), lng=round(float(m.group(3)), 6), exact=m.group(1) == "exact")
+    a = re.search(r'"(?:sub)?title": ?"[^"]{0,25}پیش در ([^"]{3,80})"', J)
+    if a:
+        out["area"] = a.group(1)
+    txt = ""
+    for sec in d.get("sections") or []:
+        if sec.get("section_name") == "DESCRIPTION":
+            txt = "\n".join(str((w.get("data") or {}).get("text") or "") for w in sec.get("widgets") or [])
+    ad = ADDR.search(txt)
+    if ad:
+        out["address"] = re.sub(r"\s+", " ", ad.group(1)).strip(" .،-—")
+    return out
+
+
 def search(q: str, city: str = "", mentions=None) -> dict:
     """Shop ads (red_text «فروشگاه») whose title names q, grouped by the ad owner; returns rows for supply_sources."""
     words = [w for w in _norm(q).split() if w] or [_norm(q)]
@@ -165,6 +189,9 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                     owner = (re.search(r'"hashed_post_owner_user_id": ?"([0-9a-f]{16})', J) or [None, "t" + tok])[1]
                     hit = {"o": owner, "biz": "BUSINESS_SECTION" in J}
                     cache.setdefault("t", {})[tok] = hit
+                    pl = _place(d)
+                    if pl and (pl.get("address") or not cache.setdefault("p", {}).get(owner)):
+                        cache.setdefault("p", {})[owner] = {**cache["p"].get(owner, {}), **pl}
                 owner = hit["o"]
                 sh = shops.setdefault(owner, {"city": city_name, "n": 0, "titles": [], "pro": "", "name": "", "tok": tok})
                 sh["n"] += 1
@@ -182,12 +209,20 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                         sh["pro"] = "https://divar.ir/pro/" + bt.group(1)
                         sh["name"] = (re.search(r'"title": ?"([^"]{2,80})"', b) or [None, ""])[1]
                         cache["o"][owner] = {"pro": sh["pro"], "name": sh["name"]}
+        for owner, sh in shops.items():
+            if owner not in cache.setdefault("p", {}) and detail < MAX_DETAIL and not owner.startswith("t"):
+                d = _req("GET", f"{API}/v8/posts-v2/web/{sh['tok']}")
+                detail += 1
+                cache["p"][owner] = _place(d) if d else {}
     except Refused as e:
         log.warning("divar stopped: %s", e)
     _save_cache(cache)
     rows = []
-    for sh in sorted(shops.values(), key=lambda x: -x["n"]):
+    for owner, sh in sorted(shops.items(), key=lambda x: -x[1]["n"]):
+        pl = cache.get("p", {}).get(owner) or {}
         rows.append({"name": (sh["name"] or sh["titles"][0])[:90], "city": sh["city"], "n": sh["n"],
+                     "area": pl.get("area", ""), "address": pl.get("address", ""),
+                     "lat": pl.get("lat"), "lng": pl.get("lng"), "exact": pl.get("exact"),
                      "url": sh["pro"] or f"https://divar.ir/v/{sh['tok']}",
                      "evidence": f"{sh['n']} آگهی در دیوار ({sh['city']}): " + " | ".join(sh["titles"][:2])})
     out = {"rows": rows, "searches": 0, "requests": n + detail, "ads": sum(sh["n"] for sh in shops.values())}

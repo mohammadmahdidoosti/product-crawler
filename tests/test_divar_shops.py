@@ -95,3 +95,19 @@ def test_all_pages_and_cache(monkeypatch):
     res2 = DV.search("رونیکس", "تهران")
     assert not any("/posts-v2/" in c or "business-data" in c for c in calls)
     assert [r["url"] for r in res2["rows"]] == [r["url"] for r in res["rows"]]
+
+
+def test_place_from_ad_page():
+    """(12 Dec) the shop's map pin, area and «آدرس فروشگاه: …» line come from the ad page already fetched."""
+    d = {"sections": [
+        {"section_name": "TITLE", "widgets": [{"data": {"title": "منگنه کوب بادی ویوارکس"}},
+                                               {"data": {"title": "ماه پیش در تهران، شوش، خ اسماعیل زاده"}}]},
+        {"section_name": "DESCRIPTION", "widgets": [{"data": {"text": "توضیحات"}}, {"data": {"text":
+            "منگنه\n✅️۱۲ماه‌گارانتی\nآدرس فروشگاه: خیابان هفده شهریور جنوبی خیابان تاجیک پلاک 41\nآدرس انبار: بن بست قاسم"}}]},
+        {"section_name": "MAP", "widgets": [{"data": {"location": {"exact_data": {"point": {
+            "latitude": 35.656070534389, "longitude": 51.439525555303}}}}}]}]}
+    p = DV._place(d)
+    assert p["lat"] == 35.656071 and p["lng"] == 51.439526 and p["exact"] is True
+    assert p["area"] == "تهران، شوش، خ اسماعیل زاده"
+    assert p["address"] == "خیابان هفده شهریور جنوبی خیابان تاجیک پلاک 41"
+    assert DV._place({"sections": []}) == {}

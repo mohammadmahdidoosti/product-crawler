@@ -605,8 +605,10 @@ def markets(cfg: dict, f, kw: str) -> dict:
 def divar(cfg: dict, f, kw: str, city: str = "") -> dict:
     from . import divar_shops as DV
     res = DV.search(kw, city, mentions=lambda t: mentions(t, kw))
-    rows = [row(r["name"], "divar", kind="shop", city=r["city"], evidence=r["evidence"], url=r["url"],
-                score=1 + min(r["n"], 5)) for r in res["rows"]]
+    rows = [row(r["name"], "divar", kind="shop",
+                city=" — ".join(x for x in (r.get("area") or r["city"], r.get("address", "")) if x),
+                evidence=r["evidence"], url=r["url"], score=1 + min(r["n"], 5),
+                lat=r.get("lat"), lng=r.get("lng")) for r in res["rows"]]
     return {"rows": rows, "searches": 0, "city": city or "تهران", "requests": res.get("requests", 0),
             **({"note": res["note"]} if res.get("note") else {})}
 
