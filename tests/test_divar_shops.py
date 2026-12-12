@@ -111,3 +111,26 @@ def test_place_from_ad_page():
     assert p["area"] == "تهران، شوش، خ اسماعیل زاده"
     assert p["address"] == "خیابان هفده شهریور جنوبی خیابان تاجیک پلاک 41"
     assert DV._place({"sections": []}) == {}
+
+
+def test_address_with_equals_sign():
+    d = {"sections": [{"section_name": "DESCRIPTION", "widgets": [{"data": {"text":
+        "نردبان\nآدرس فروشگاه= حسن آباد جنب بیمارستان کوچه نعمتی مجتمع تجاری صادق طبقه منفی یک پلاک ۲۵\nارسال"}}]}]}
+    assert DV._place(d)["address"].startswith("حسن آباد جنب بیمارستان")
+
+
+def test_find_shows_only_ticked_sources(tmp_path, monkeypatch):
+    """(12 Dec) with only Divar ticked, the earlier Google rows stay in the file but are not shown or merged."""
+    import json
+    out = tmp_path / "s.json"
+    out.write_text(json.dumps({"sections": {"google": {"rows": [SS.row("فروشگاه گوگل", "google")]}}}), encoding="utf-8")
+    monkeypatch.setattr(SS, "out_path", lambda cfg, q: out)
+    monkeypatch.setattr(SS, "divar", lambda cfg, f, q, city: {"rows": [SS.row("ابزار دیوار", "divar")]})
+    monkeypatch.setattr(SS, "imports_of", lambda cfg, q: [])
+    monkeypatch.setattr(SS, "notes_for", lambda cfg, q: {})
+    import crawler.pipeline as P
+    monkeypatch.setattr(P, "_fetchers", lambda cfg: {"iran": None})
+    r = SS.find({}, "", ["divar"], brand="رونیکس", place=False)
+    assert set(r["sections"]) == {"divar", "imports"}
+    assert [m["name"] for m in r["merged"]] == ["ابزار دیوار"]
+    assert "google" in json.loads(out.read_text(encoding="utf-8"))["sections"]

@@ -125,7 +125,7 @@ def _save_cache(c: dict) -> None:
         log.warning("divar owner cache not saved: %s", e)
 
 
-ADDR = re.compile(r"(?:آدرس|نشانی)(?:\s*(?:فروشگاه|مغازه|دفتر|انبار|ما))?\s*[:：]\s*([^\n]{8,180})")
+ADDR = re.compile(r"(?:آدرس|نشانی)(?:\s*(?:فروشگاه|مغازه|دفتر|انبار|ما))?\s*[:：=]\s*([^\n]{8,180})")
 
 
 def _place(d: dict) -> dict:
@@ -199,7 +199,8 @@ def search(q: str, city: str = "", mentions=None) -> dict:
                 known = cache.setdefault("o", {}).get(owner)
                 if known:
                     sh["pro"], sh["name"] = known.get("pro", ""), known.get("name", "")
-                elif hit.get("biz") and not sh.get("asked") and detail < MAX_DETAIL:
+                # (12 Dec) not only when the ad says BUSINESS_SECTION: «پخش ابزار ایرانیان» has a shop page without it
+                elif not sh.get("asked") and detail < MAX_DETAIL:
                     sh["asked"] = True
                     b = json.dumps(_req("POST", f"{API}/v8/premium-user/post-page/business-data/{tok}/lazy", {}) or {},
                                    ensure_ascii=False)

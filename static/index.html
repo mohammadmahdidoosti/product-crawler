@@ -548,6 +548,7 @@ td select,td input{padding:3px 6px;font-size:12.5px}
         <label class="cb"><input type="checkbox" class="ssSrc" value="markets" checked> باسلام و دیجی‌کالا</label>
         <label class="cb"><input type="checkbox" class="ssSrc" value="assoc" checked> انجمن‌ها</label>
         <label class="cb"><input type="checkbox" class="ssSrc" value="channels" checked> کانال‌ها</label>
+        <label class="cb" title="فقط وقتی برند نوشته شده باشد"><input type="checkbox" class="ssSrc" value="brand" checked> نمایندگی‌ها و پخش برند</label>
       </div>
       <div style="display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <label class="cb"><input type="checkbox" class="ssSrc" value="divar" checked> فروشگاه‌های دیوار در</label>
@@ -1429,7 +1430,8 @@ async function ssMapRender(){
 function ssRender(){
   if(!SS_LAST) return;
   ssMapRender();
-  const secs = ['merged', ...Object.keys(SS_LAST.sections||{})];
+  const secs = ['merged', ...Object.keys(SS_LAST.sections||{}).filter(k=>!SS_LAST.only||SS_LAST.only.includes(k))];
+  if(!secs.includes(SS_TAB)) SS_TAB = 'merged';
   $('#ssTabs').innerHTML = secs.map(s=>{ const n = s==='merged' ? (SS_LAST.merged||[]).length : ((SS_LAST.sections[s]||{}).rows||[]).length;
     if(!n && s!==SS_TAB && s!=='merged') return '';             // (12 Dec) empty sources: no tab
     return `<button class="btn ${SS_TAB===s?'':'ghost'}" style="padding:2px 10px;font-size:12.5px" onclick="SS_TAB='${s}';ssRender()">${SS_SEC[s]||s} (${fa(n)})</button>`; }).join('');
@@ -1450,7 +1452,7 @@ function ssRender(){
 async function ssFind(cached){
   const kw = $('#ssKw').value.trim(), brand = $('#ssBrand').value.trim();
   if(!kw && !brand){ toast('اسم کالا یا برند را بنویسید', true); return; }
-  const src = [...document.querySelectorAll('.ssSrc:checked')].map(x=>x.value).concat(brand?['brand']:[]).join(',');
+  const src = [...document.querySelectorAll('.ssSrc:checked')].map(x=>x.value).filter(x=>x!=='brand'||brand).join(',');
   $('#ssMsg').textContent = cached ? '' : 'در حال جستجو… (۵ تا ۱۰ دقیقه؛ صفحه را باز بگذارید)';
   try{ SS_LAST = await api(`/api/supply?kw=${encodeURIComponent(kw)}&brand=${encodeURIComponent(brand)}&src=${encodeURIComponent(src)}&place=${$('#ssPlace').checked?1:0}&city=${encodeURIComponent($('#ssCity').value)}` + (cached?'&cached=1':'')); }
   catch(e){ $('#ssMsg').textContent = 'خطا: '+e.message; return; }

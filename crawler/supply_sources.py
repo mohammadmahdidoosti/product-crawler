@@ -721,11 +721,14 @@ def find(cfg: dict, kw: str, which: list[str] | None = None, brand: str = "", pl
                              "at": time.strftime("%Y-%m-%d %H:%M")}
     imp = imports_of(cfg, q)
     sections["imports"] = {"rows": imp}
-    allrows = [r for s_ in sections.values() for r in s_.get("rows", [])]
+    # (12 Dec, owner) only the sources ticked this time are shown and merged; the others stay in the file for later
+    only = None if which is None else [x for x in which if x in sections] + ["imports"]
+    shown = sections if only is None else {k: v for k, v in sections.items() if k in only}
+    allrows = [r for s_ in shown.values() for r in s_.get("rows", [])]
     merged = merge(allrows, notes_for(cfg, q))
     if place:
         searches += locate(cfg, f, merged)
     out = {"kw": q, "product": kw, "brand": brand, "at": time.strftime("%Y-%m-%d %H:%M"), "searches": searches,
-           "broader": broader(kw or brand), "sections": sections, "merged": merged}
+           "broader": broader(kw or brand), "sections": sections, "merged": merged, "only": only}
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    return out
+    return {**out, "sections": shown}
