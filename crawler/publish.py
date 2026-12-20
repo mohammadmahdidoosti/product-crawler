@@ -116,6 +116,8 @@ def payload(cfg: dict, rec: dict, row: dict, cats: dict[str, str]) -> tuple[dict
         "categories": [{"id": int(x)} for x in wp_ids],
         "meta_data": meta,
     }
+    if str(rec.get("in_stock") or "").strip().lower() == "no":   # (20 Dec) the source says out of stock: so it is here
+        data["stock_status"] = "outofstock"                      # (Edon Market: 257 items were created in stock)
     if str(row.get("Attribute 1 value(s)") or "").strip():
         data["attributes"] = [{"name": "برند", "options": [str(row["Attribute 1 value(s)"]).strip()],
                                "visible": True, "variation": False}]
