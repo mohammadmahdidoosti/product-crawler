@@ -85,6 +85,20 @@ def _pick(options: list[str], seed: str) -> str:
     return options[int(hashlib.md5(seed.encode()).hexdigest(), 16) % len(options)]
 
 
+def one_line(r: dict) -> tuple[str, str]:
+    """(26 Dec, SEO) The product's text is written later by Negaresh: here only one short sentence from its name
+    (and brand / category when they add something). No model, no cost."""
+    f = facts(r)
+    name, cat, brand = f["name"].strip(), f["category"].strip(), str(f["brand"] or "").strip()
+    s = name
+    if brand and brand not in name:
+        s += f" از برند {brand}"
+    if cat and cat not in name:
+        s += f"، در دسته‌ی {cat}"
+    s = s.rstrip("،. ") + "."
+    return f"<p>{s}</p>", s
+
+
 def template(r: dict) -> tuple[str, str]:
     f = facts(r)
     name, cat, brand = f["name"], f["category"], f["brand"]
@@ -333,12 +347,15 @@ def step_describe(cfg: dict, run: str, limit: int | None = None, only: set | Non
     new = read_csv(d / FILES["new"])
     out_p = d / "05_descriptions.csv"
     w = Writer(cfg)
-    use_llm = llm and dc.get("provider", "auto") in ("auto", "openrouter") and w.ok()
+    one_liner = dc.get("provider") == "one_line"          # (26 Dec, SEO) texts are written by Negaresh now
+    use_llm = llm and not one_liner and dc.get("provider", "auto") in ("auto", "openrouter") and w.ok()
     have = set()
     if out_p.exists():
         prev = read_csv(out_p)
         # products that only got the template are tried again when a model is available
         have = set(prev[prev["method"] != "template"]["url"]) if use_llm else set(prev["url"])
+        if one_liner:                                   # template texts of earlier crawls become the one line too
+            have = set(prev[prev["method"] == "one_line"]["url"])
     tries_p = d / "05_describe_tries.csv"                 # template-only products: how often the models failed
     tries = {}
     if tries_p.exists():
@@ -359,6 +376,10 @@ def step_describe(cfg: dict, run: str, limit: int | None = None, only: set | Non
                 if res:
                     return {"url": r["url"], **res, "method": "ai", "model": x.model}
                 tried |= getattr(x._tl, "last", "") == "rejected"
+        if one_liner:
+            html, short = one_line(r)
+            return {"url": r["url"], "html": html, "short": short, "method": "one_line", "model": "",
+                    "tokens_in": "", "tokens_out": "", "_tried": False}
         html, short = template(r)
         # only a model's rejected answer counts as a try; an outage or a spent key does not
         return {"url": r["url"], "html": html, "short": short, "method": "template", "model": "",

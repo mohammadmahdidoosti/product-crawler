@@ -153,7 +153,7 @@ images:
 
 describe:
   defer_to_publish: true     # the crawl writes the free template; the model writes at publishing, only for the products kept
-  provider: auto          # auto: OpenRouter when OPENROUTER_API_KEY is set, otherwise the free template
+  provider: one_line      # (26 Dec, SEO) texts are written by Negaresh: one sentence from the name, no model (was: auto)
   model: deepseek/deepseek-v4.1-flash  # chosen after a blind comparison with MiMo V2.6 Flash (fuller Persian)
   fallback_models: [xiaomi/mimo-v2.6-flash]   # tried when the main model's text is rejected
   providers: [deepinfra/fp8/flex, deepinfra/fp8]   # (25 Nov, owner's OK) flex first (20% less), the normal one when flex is busy; (18 Nov, owner's OK) one OpenRouter endpoint: 46% cheaper, same Persian in a 20-product test

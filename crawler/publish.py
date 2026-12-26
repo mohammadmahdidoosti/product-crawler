@@ -690,6 +690,9 @@ def publish(cfg: dict, run: str, limit: int = 3, skus: list[str] | None = None, 
         if cfg.get("publish", {}).get("spec_table", True):
             from .specs import apply as spec_apply
             data = spec_apply(data, specs or {})
+        if cfg.get("publish", {}).get("banned_words", True):
+            from .banned import clean_payload                # (26 Dec, SEO) no banned words in name / attributes
+            data = clean_payload(data)
         m = merged.get(row["SKU"])
         if m and m.get("role") == "dup":              # a hidden duplicate of another product: not sent again
             out.append({"sku": row["SKU"], "name": row["Name"], "action": "skipped", "product_id": m.get("product_id", ""),
