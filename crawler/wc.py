@@ -385,8 +385,14 @@ def category_map() -> dict[str, str]:
     p = next((x for x in (data_dir / "wp_categories.csv", ROOT / "assets" / "wp_categories.csv") if x.exists()), None)
     if p is None:
         return {}
-    key = (str(p), p.stat().st_mtime)
+    rcp = data_dir / "row_categories.csv"
+    key = (str(p), p.stat().st_mtime, rcp.stat().st_mtime if rcp.exists() else 0)
     if _CAT_CACHE["key"] != key:
         d = pd.read_csv(p, dtype=str, encoding="utf-8-sig").fillna("")
-        _CAT_CACHE.update(key=key, map={a.strip(): b.strip() for a, b in zip(d["ID"], d["wp_id"]) if b.strip()})
+        m = {a.strip(): b.strip() for a, b in zip(d["ID"], d["wp_id"]) if b.strip()}
+        rc = data_dir / "row_categories.csv"          # (26 Dec) the round sheet's rows: r<row> -> the site category id
+        if rc.exists():
+            e = pd.read_csv(rc, dtype=str, encoding="utf-8-sig").fillna("")
+            m.update({a.strip(): b.strip() for a, b in zip(e["ID"], e["wp_id"]) if b.strip()})
+        _CAT_CACHE.update(key=key, map=m)
     return _CAT_CACHE["map"]

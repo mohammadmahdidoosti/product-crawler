@@ -526,6 +526,7 @@ def step_filter(cfg: dict, run: str) -> Path:
     gl = load_glossary()
     qrows = read_csv(d / FILES["queue"]).to_dict("records") if (d / FILES["queue"]).exists() else []
     en_of = {}
+    q_of = {q["taxonomy_id"]: q for q in qrows}
     for q in qrows:                      # English term of each category, for foreign product names
         g = q.get("group") or group_of(q["breadcrumb"])
         en_of[q["taxonomy_id"]] = (q.get("english") or english_for(g, gl), english_for(g, gl))
@@ -538,6 +539,8 @@ def step_filter(cfg: dict, run: str) -> Path:
             rows = part.to_dict("records")
             crumb = rows[0]["breadcrumb"]
             leaf = crumb.split(">")[-1].strip() if crumb else rows[0].get("query", "")
+            cons = str(q_of.get(tid, {}).get("constraint") or "").strip()
+            judge_crumb = f"{crumb} — {cons}" if cons else crumb      # (26 Dec) the sheet row's brand/model/car rule
             for i in range(0, len(rows), batch):
                 chunk = rows[i:i + batch]
                 if use_rules:
@@ -545,7 +548,7 @@ def step_filter(cfg: dict, run: str) -> Path:
                     verdicts = [judge(crumb, leaf, r, en, gen) for r in chunk]
                 else:
                     try:
-                        verdicts = relevance_batch(llm, crumb, chunk)
+                        verdicts = relevance_batch(llm, judge_crumb, chunk)
                     except Exception as e:
                         log.warning("filter failed for %s: %s (will retry next run)", tid, e)
                         continue
@@ -557,7 +560,7 @@ def step_filter(cfg: dict, run: str) -> Path:
                         w_ok.write(r)
                         kept += 1
                         continue
-                    car = car_part(r.get("name", ""), crumb)
+                    car = "" if run_opts(d).get("allow_car_parts") else car_part(r.get("name", ""), crumb)
                     if car:
                         v = {**v, "relevant": False, "reason": f"لوازم یدکی خودرو ({car})؛ به کار سایت نمی‌آید"}
                     lb = PL.locked_brand_of(locks, r.get("name", ""), r.get("brand", "") or v.get("brand", ""))
@@ -700,9 +703,21 @@ def step_dedupe(cfg: dict, run: str, site_export: str | None, skip_filter: bool 
     if run_opts(d).get("trust"):                        # (8 Dec) the seller's own list: every page stays
         dropped = merged.iloc[0:0]
     else:
-        merged, dropped = select_top(merged, int(sel.get("max_per_category", 24)), int(sel.get("max_per_seller", 3)),
+        cap = int(run_opts(d).get("max_per_category") or sel.get("max_per_category", 24))
+        merged, dropped = select_top(merged, cap, int(sel.get("max_per_seller", 3)),
                                      int(sel.get("max_foreign_per_category", 0)), str(sel.get("foreign_skip_words") or ""),
                                      float(sel.get("foreign_max_ratio", 0)), _brand_names(cfg, merged))
+        # (26 Dec) a sheet row's own need (column N of the round's sheet, + spare): queue column max_products
+        qp = d / FILES["queue"]
+        if len(merged) and qp.exists():
+            qq = read_csv(qp)
+            if "max_products" in qq:
+                lim = {t: int(m) for t, m in zip(qq["taxonomy_id"], qq["max_products"]) if str(m).isdigit()}
+                if lim:
+                    rank = merged.groupby("taxonomy_id").cumcount()
+                    over = rank >= merged["taxonomy_id"].map(lim).fillna(10 ** 6)
+                    dropped = pd.concat([dropped, merged[over]], ignore_index=True)
+                    merged = merged[~over]
     write_csv(dropped, d / "05_not_selected.csv")
     log.info("select: best %s per category -> kept %d of %d (rest in 05_not_selected.csv)",
              sel.get("max_per_category", 24), len(merged), n_all)
