@@ -229,7 +229,17 @@ class Fetcher:
             try:
                 r = self.s.get(base + "/robots.txt", timeout=self.timeout)
                 if r.status_code == 200:
-                    rp.parse(r.text.splitlines())
+                    lines = r.text.splitlines()
+                    try:
+                        rp.parse(lines)
+                    except ValueError:                          # (27 Dec) a malformed rule line («Invalid IPv6
+                        good = []                               # URL») stopped a whole lane: that line is skipped
+                        for ln in lines:
+                            try:
+                                urllib.parse.urlparse(ln.split(":", 1)[-1].strip()); good.append(ln)
+                            except ValueError:
+                                pass
+                        rp = urllib.robotparser.RobotFileParser(); rp.parse(good)
                     rp._caravan_rules = robots_rules(r.text, self.s.headers["User-Agent"])
                 else:
                     rp = None  # no robots.txt -> allowed
