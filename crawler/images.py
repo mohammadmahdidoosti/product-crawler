@@ -575,7 +575,7 @@ def step_images(cfg: dict, run: str) -> Path | None:
     if nproc > 1 and len(got) > 4:
         import multiprocessing as _mp
         from concurrent.futures import ProcessPoolExecutor
-        pool = ProcessPoolExecutor(nproc, mp_context=_mp.get_context("spawn"))
+        pool = ProcessPoolExecutor(nproc, mp_context=_mp.get_context("fork"))   # spawn cannot re-import a "python -" main (27 Dec test)
     futs: dict = {}
     nxt = [1]
     def submit_upto(k):                                   # a window of products ahead, so memory stays flat
