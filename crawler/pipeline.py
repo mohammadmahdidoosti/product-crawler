@@ -339,10 +339,11 @@ def step_crawl(cfg: dict, run: str, use_llm_fallback: bool = False) -> Path:
         with parse_slots:                       # downloads run in parallel, parsing a few at a time (memory)
             rec = None if listing else extract_page(html, h["url"])
             if not foreign and not h.get("from_listing") and (listing or not rec or not rec.get("price_amount")):
-                links = listing_links(html, h["url"], list_max)
+                titles: dict = {}
+                links = listing_links(html, h["url"], list_max, titles)
                 if links:            # a shop's category page: its products are crawled instead
                     nxt_page = listing_next(html, h["url"]) if int(h.get("page_depth") or 0) < list_pages - 1 else ""
-                    return "list", (links, nxt_page)
+                    return "list", (links, nxt_page, titles)
         if rec is None and llm:
             rec = _llm_record(llm, html)
         if rec and rec.get("name") and (LISTING_TITLE.search(rec["name"]) or
@@ -355,6 +356,7 @@ def step_crawl(cfg: dict, run: str, use_llm_fallback: bool = False) -> Path:
 
     memo: dict[str, tuple[str, object]] = {}
     stats = {"ok": 0, "lists": 0, "pages": 0}
+    list_title_filter = bool(run_opts(d).get("list_title_filter"))
 
     def write_rows(hs: list[dict], res: tuple[str, object], w, fail) -> list[dict]:
         """Rows for every category that found this page; returns new listing hits."""
@@ -367,8 +369,21 @@ def step_crawl(cfg: dict, run: str, use_llm_fallback: bool = False) -> Path:
             done.add(key)
             if kind == "list":
                 stats["lists"] += 1
-                links, nxt_page = val
-                nxt += [{**h, "url": canon_url(u), "title": "", "found_by": "listing", "prefilled_json": "",
+                links, nxt_page, titles = val
+                if list_title_filter:      # (27 Dec) a list's products whose name shows another kind are not opened
+                    from .rules import judge as _judge
+                    crumb = (queue.get(h["taxonomy_id"]) or {}).get("breadcrumb") or h.get("breadcrumb") or ""
+                    leaf = crumb.split(">")[-1].strip() if crumb else h.get("query", "")
+                    kept = []
+                    for u in links:
+                        t = titles.get(u.split("#")[0].split("?")[0], "")
+                        v = _judge(crumb, leaf, {"name": t, "source_type": h.get("source_type", "")}, "", "") if t else {"relevant": True, "reason": ""}
+                        if v["relevant"] or re.match(r"(کمتر از|واژه‌ی اصلی)", v["reason"]):
+                            kept.append(u)
+                        else:
+                            stats["skipped"] = stats.get("skipped", 0) + 1
+                    links = kept
+                nxt += [{**h, "url": canon_url(u), "title": titles.get(u, ""), "found_by": "listing", "prefilled_json": "",
                          "from_listing": "1"} for u in links if f"{h['taxonomy_id']}|{canon_url(u)}" not in done]
                 if nxt_page and f"{h['taxonomy_id']}|{canon_url(nxt_page)}" not in done:   # page 2, 3 of the list
                     nxt.append({**h, "url": canon_url(nxt_page), "title": "", "found_by": "listing_page",

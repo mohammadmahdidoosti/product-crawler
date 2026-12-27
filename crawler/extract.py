@@ -523,16 +523,23 @@ def is_listing_url(url: str) -> bool:
     return bool(LISTING_PATH.search(unquote(urlparse(url).path)))
 
 
-def listing_links(html: str, page_url: str, limit: int = 12) -> list[str]:
+def listing_links(html: str, page_url: str, limit: int = 12, titles: dict | None = None) -> list[str]:
     """Product links on a shop's category/list page (WooCommerce loop first, then
-    any same-site link that looks like a product page)."""
+    any same-site link that looks like a product page). `titles` (optional) gets url -> the link's text
+    (its own text, title or image alt), so a list's products can be judged by name before their page is opened."""
     from urllib.parse import unquote, urljoin, urlparse
     from . import wpshop
     soup = BeautifulSoup(lighten(html), "lxml")
     host = urlparse(page_url).netloc.removeprefix("www.")
-    cands = [a["href"] for a in soup.select("li.product a.woocommerce-LoopProduct-link, "
-                                             ".products .product a[href], .product-item a[href]")]
-    cands += [a["href"] for a in soup.find_all("a", href=True)]
+    anchors = soup.select("li.product a.woocommerce-LoopProduct-link, .products .product a[href], .product-item a[href]")
+    anchors += soup.find_all("a", href=True)
+    cands = [a["href"] for a in anchors]
+    if titles is not None:
+        for a in anchors:
+            t = (a.get_text(" ", strip=True) or a.get("title") or (a.find("img") or {}).get("alt", "") or "").strip()
+            u0 = urljoin(page_url, a["href"]).split("#")[0].split("?")[0]
+            if t and len(t) > len(titles.get(u0, "")):
+                titles[u0] = t[:200]
     soup.decompose()
     out = []
     for h in cands:
