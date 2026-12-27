@@ -426,6 +426,25 @@ def search_images(cfg: dict, f: Fetcher, r: dict, n: int = 6) -> list[str]:
 
 # ------------------------------------------------------------------ step
 
+def _build_worker(args):
+    """(27 Dec) One product's photos in a worker process: each process loads its own models (onnx / cv2 nets are
+    not shared between threads). Returns [(webp bytes, notes)] - same make() as before, nothing else changes."""
+    paths, mark, size, cutout, quality = args
+    made = []
+    for src in paths:
+        try:
+            with Image.open(src) as im:
+                pic, notes = make(im, mark, size, cutout)
+            buf = io.BytesIO()
+            pic.save(buf, "WEBP", quality=quality, method=4)
+            made.append((buf.getvalue(), notes))
+        except Exception as e:                           # noqa: BLE001 - one broken photo is skipped
+            log.info("image failed: %s", e)
+        finally:
+            Path(src).unlink(missing_ok=True)
+    return made
+
+
 def step_images(cfg: dict, run: str) -> Path | None:
     from .pipeline import _fetchers, _progress
     ic = cfg.get("images", {})
@@ -547,12 +566,35 @@ def step_images(cfg: dict, run: str) -> Path | None:
         return made
 
     import gc
+    # (27 Dec) the photos of many products are made at the same time, in worker processes (images.build_workers);
+    # the rare cases that need a search (no usable photo, all adverts) still go through build() here
+    from .pipeline import run_opts
+    nproc = int(run_opts(d).get("image_workers") or ic.get("build_workers", 0) or 0)
+    built: dict[int, list] = {}
+    pool = None
+    if nproc > 1 and len(got) > 4:
+        import multiprocessing as _mp
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(nproc, mp_context=_mp.get_context("spawn"))
+    futs: dict = {}
+    nxt = [1]
+    def submit_upto(k):                                   # a window of products ahead, so memory stays flat
+        while pool is not None and nxt[0] <= min(k, len(got)):
+            r_, u_, paths_, _ = got[nxt[0] - 1]
+            futs[nxt[0]] = pool.submit(_build_worker, ([str(x) for x in paths_], marks.get(r_.get("source_domain", "")),
+                                                        size, cutout, quality))
+            nxt[0] += 1
+    def made_of(i, r, paths):
+        if pool is None:
+            return build(paths, marks.get(r.get("source_domain", "")))
+        submit_upto(i + nproc * 4)
+        return futs.pop(i).result()                       # [(webp bytes, notes)], saved as they are
     for i, (r, urls, paths, _) in enumerate(got, 1):
         if i % 20 == 0:
             gc.collect()
         key = product_key(r["url"])
         folder = out_root / key
-        made = build(paths, marks.get(r.get("source_domain", "")))
+        made = made_of(i, r, paths)
         notes: set[str] = set()
         if not made and search_left > 0:
             # 3. no usable photo on the source page: the same product's photo from other pages
@@ -587,7 +629,10 @@ def step_images(cfg: dict, run: str) -> Path | None:
         for n, (pic, nt) in enumerate(made):
             folder.mkdir(parents=True, exist_ok=True)
             p = folder / f"{n + 1}.webp"
-            pic.save(p, "WEBP", quality=quality, method=4)
+            if isinstance(pic, bytes):
+                p.write_bytes(pic)
+            else:
+                pic.save(p, "WEBP", quality=quality, method=4)
             files.append(f"{key}/{p.name}")
             notes.update(nt)
         row = {"url": r["url"], "key": key, "files": " | ".join(files), "source_images": " | ".join(urls),
@@ -596,6 +641,8 @@ def step_images(cfg: dict, run: str) -> Path | None:
         sink.write(row)
         _progress("images", len(rows) + i, len(rows) * 2)
     sink.__exit__(None, None, None)
+    if pool is not None:
+        pool.shutdown(wait=True)
     free_models()
     n_ok = sum(1 for x in out if x["files"])
     log.info("images: %d of %d products have photos (data/images)", n_ok, len(out))
