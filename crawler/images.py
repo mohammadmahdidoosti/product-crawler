@@ -466,7 +466,8 @@ def step_images(cfg: dict, run: str) -> Path | None:
     from copy import deepcopy
     icfg = deepcopy({k: v for k, v in cfg.items() if k != "_data_dir"})
     icfg["_data_dir"] = cfg["_data_dir"]
-    icfg.setdefault("http", {})["delay_seconds"] = float(ic.get("delay_seconds", 1))
+    from .pipeline import run_opts as _ro                 # (27 Dec, owner) a run may ask for a shorter pause (image_delay)
+    icfg.setdefault("http", {})["delay_seconds"] = float(_ro(d).get("image_delay") or ic.get("delay_seconds", 1))
     fx = _fetchers(icfg)
     rows = [r for r in new.to_dict("records") if r["url"] not in have]
     log.info("images: %d products to do (%d done before)", len(rows), len(have))
