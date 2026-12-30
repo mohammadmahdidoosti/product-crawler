@@ -64,6 +64,8 @@ def add_sample(data_dir: Path, url: str, data: bytes) -> None:
     if min(w, h) < 300:
         return
     d = _folder(data_dir, host) / f"{w}x{h}"
+    if (d / "frozen").exists() and (d / "template.npz").exists():   # (30 Dec) learned from MAX_SAMPLES, samples removed
+        return
     if d.exists() and len(list(d.glob("*.img"))) >= MAX_SAMPLES:
         return
     d.mkdir(parents=True, exist_ok=True)
@@ -78,7 +80,8 @@ def sample_count(data_dir: Path, host: str) -> int:
     root = _folder(data_dir, host)
     if not root.exists():
         return 0
-    return max((len(list(d.glob("*.img"))) for d in root.glob("*x*")), default=0)
+    return max((MAX_SAMPLES if (d / "frozen").exists() and (d / "template.npz").exists() else len(list(d.glob("*.img")))
+                for d in root.glob("*x*")), default=0)
 
 
 def earlier_photos(data_dir: Path, hosts: set[str], per_host: int = 12) -> dict[str, list[str]]:
@@ -208,6 +211,9 @@ def learn(data_dir: Path, host: str) -> int:
     made = 0
     root = _folder(data_dir, host)
     for d in sorted(root.glob("*x*")) if root.exists() else []:
+        if (d / "frozen").exists() and (d / "template.npz").exists():   # (30 Dec) kept as learned, not re-learned
+            made += 1
+            continue
         arrays = [a for a in (_load(p) for p in sorted(d.glob("*.img"))) if a is not None]
         t = learn_from(arrays)
         if t is None:
