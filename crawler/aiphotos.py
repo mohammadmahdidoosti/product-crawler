@@ -233,7 +233,7 @@ def fix_photos(cfg: dict, run: str, paid: bool = True, only: set | None = None) 
               vp)
 
     # 2-4. fix
-    models = [ic.get("ai_model", "qwen/qwen-image-2.1-turbo")] + list(ic.get("ai_fallback_models") or [])
+    models = [m for m in [ic.get("ai_model", "qwen/qwen-image-2.1-turbo")] + list(ic.get("ai_fallback_models") or []) if m]  # (30 Dec, owner) empty ai_model: no paid edit
     stats = {"checked": len(jobs), "bad": 0, "dropped": 0, "edited": 0, "searched": 0, "left": 0,
              "wrong": 0, "wrong_left": 0, "search_tried": 0, "edit_tried": 0, "free_tried": 0, "free": 0,
              "free_cost": 0.0, "reused": 0, "deferred": 0, "shopwm": 0}
