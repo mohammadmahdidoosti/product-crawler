@@ -408,6 +408,9 @@ class Fetcher:
             return None
         if r.status_code != 200:
             log.warning("POST %s -> HTTP %s %s", url, r.status_code, r.text[:200])
+            if "serper.dev" in url and (r.status_code in (401, 402, 403) or "credit" in r.text.lower()):
+                # (31 Dec) search credits out: stop the run loudly instead of marking every row 'no hits'
+                raise SystemExit(f"STOP search credits: HTTP {r.status_code} {r.text[:120]}")
             return None
         data = {"url": url, "status": 200, "json": r.json()}
         self._store(key, data)
